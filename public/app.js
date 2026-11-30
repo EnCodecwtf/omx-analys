@@ -1065,7 +1065,7 @@ async function loadReport(month) {
       <p class="muted small">Delas som bild, till exempel till Discord. Bara siffror från rapporten, inga länkar till appen.</p></div>
     <p class="rp-line"><b>${S.closed} avslutade affärer.</b> ${S.wins} vinster, ${S.losses} förluster och ${S.breakeven} break-even. Affärer som fortfarande är öppna redovisas den månad de stängs.</p>
     <div class="calc-tiles">
-      <div class="stat"><b class="num">${S.winRate == null ? '–' : sv(S.winRate) + ' %'}</b><span>vinstandel av alla ${S.closed} avslutade<br><span class="muted">break-even räknas inte som vinst</span></span></div>
+      <div class="stat"><b class="num">${S.winRateDecided == null ? '–' : sv(S.winRateDecided) + ' %'}</b><span>vinstandel på avgjorda (${S.wins} av ${S.wins + S.losses})<br><span class="muted">${S.winRate == null ? '' : `${sv(S.winRate)} % räknat på alla ${S.closed}, break-even som icke-vinst`}</span></span></div>
       <div class="stat"><b class="num ${S.sumR > 0 ? 'pos' : S.sumR < 0 ? 'neg' : ''}">${sgn(S.sumR, 'R')}</b><span>summa för månaden<br><span class="muted">snitt ${sgn(S.avgR, 'R')} per affär</span></span></div>
       <div class="stat"><b class="num">${sgn(S.worstR, 'R')}</b><span>största förlust<br><span class="muted">största vinst ${sgn(S.bestR, 'R')}</span></span></div>
       <div class="stat"><b class="num">${sgn(S.maxDrawdownR, 'R')}</b><span>största nedgång i månaden</span></div>
@@ -2177,13 +2177,13 @@ function reportCardCanvas(r) {
     x.strokeStyle = '#061006'; x.lineWidth = 3.2; x.beginPath();
     if (kind === 'vinst') { x.moveTo(px - 5, py); x.lineTo(px - 1, py + 4); x.lineTo(px + 6, py - 4); } else if (kind === 'förlust') { x.moveTo(px - 4.5, py - 4.5); x.lineTo(px + 4.5, py + 4.5); x.moveTo(px + 4.5, py - 4.5); x.lineTo(px - 4.5, py + 4.5); } else { x.moveTo(px - 5, py); x.lineTo(px + 5, py); }
     x.stroke(); };
-  const short = t => ({ 'Experiment': 'ASIEN', 'Panikvecka': 'PANIK', 'OMX': 'SWING', 'USA': 'USA', 'Krypto': 'KRYPTO', 'Blankning (AI)': 'AI' }[t] || '');
+  const tag = t => t.type === 'Experiment' ? ({ 'asia-gold': 'ASIEN', 'fed-night': 'FED', 'nfp-gold': 'NFP' }[t.exp] || 'EXP') : ({ 'Panikvecka': 'PANIK', 'OMX': 'SWING', 'USA': 'USA', 'Krypto': 'KRYPTO', 'Blankning (AI)': 'AI' }[t.type] || '');
   list.forEach((t, i) => {
     const y = boxY + 22 + i * rowH + rowH / 2;
     icon(66, y - 6, t.result);
     const d = (t.exitDate || t.date); x.font = font(800, 19); x.fillStyle = WH; x.fillText(`${+d.slice(8)}/${+d.slice(5, 7)}`, 90, y);
     x.fillText(t.name.replace(/ [ABC]$/, '').toUpperCase().slice(0, 14), 170, y);
-    x.font = font(700, 13); x.fillStyle = GR; x.fillText(short(t.type), 360, y);
+    x.font = font(700, 13); x.fillStyle = GR; x.fillText(tag(t), 360, y);
     x.font = font(800, 18); x.fillStyle = t.side === 'kort' ? R : G2; x.fillText(t.side === 'kort' ? 'SHORT' : 'LONG', 420, y);
     icon(518, y - 6, t.result);
     x.font = font(800, 18); x.fillStyle = t.result === 'förlust' ? R : t.result === 'vinst' ? G2 : GR;
@@ -2226,9 +2226,10 @@ function reportCardCanvas(r) {
   const cmp = [];
   if (r.account) cmp.push(['AI-TRADERN', r.account.changePct, 'fiktivt konto']);
   if (r.monthly?.retPct != null) { const m = r.monthly, lx = v => `${sv(v)}x`, lev = m.lev ?? m.rules?.stockLev, cash = m.rules?.cashLev ?? 1.5;
-    cmp.push(['MÅNADENS AKTIER', m.retPct, m.mode === 'kassa' ? `${lx(cash)} guld/olja` : m.mode === 'delvis' ? `${lx(lev)} aktie · ${lx(cash)} guld/olja` : `${lx(lev)} hävstång`, m.rawPct != null ? `utan hävstång ${pct(m.rawPct)}` : null]); }
+    cmp.push(['MÅNADENS AKTIER', m.retPct, m.mode === 'kassa' ? `${lx(cash)} guld/olja` : m.mode === 'delvis' ? `${lx(lev)} aktie · ${lx(cash)} guld/olja` : `${lx(lev)} hävstång`, m.rawPct != null ? `utan hävstång ${pct(m.rawPct)}${m.backfilled ? ' · räknat i efterhand' : ''}` : null]); }
   if (r.panic?.closed) cmp.push(['PANIKVECKAN', r.panic.avgPct, 'snitt per affär']);
-  if (r.experiments?.closed) cmp.push(['ASIEN-GULD', r.experiments.sumPct, `${r.experiments.closed} affärer, summa`]);
+  if (r.experiments?.closed) { const ex = r.rows.filter(t => t.type === 'Experiment'), allAsia = ex.length && ex.every(t => t.exp === 'asia-gold');
+    cmp.push([allAsia ? 'ASIEN-GULD' : 'EXPERIMENT', r.experiments.sumPct, `${r.experiments.closed} affärer, summa`]); }
   const by0 = 668, n = Math.max(1, cmp.length), bx0 = 715, bw = 845;
   x.save(); x.strokeStyle = G; x.lineWidth = 3; x.shadowColor = G; x.shadowBlur = 10; rr(bx0, by0, bw, 150, 14); x.stroke(); x.restore();
   x.fillStyle = 'rgba(0,0,0,0.6)'; rr(bx0, by0, bw, 150, 14); x.fill();
