@@ -2225,19 +2225,20 @@ function reportCardCanvas(r) {
   // Nederst: våra resultat (färgade) och marknaden som grå jämförelse, så att index inte ser ut som våra vinster.
   const cmp = [];
   if (r.account) cmp.push(['AI-TRADERN', r.account.changePct, 'fiktivt konto']);
-  if (r.monthly?.retPct != null) cmp.push(['MÅNADENS AKTIER', r.monthly.retPct, r.monthly.open ? 'hittills' : 'med hävstång']);
+  if (r.monthly?.retPct != null) { const m = r.monthly, lx = v => `${sv(v)}x`, lev = m.lev ?? m.rules?.stockLev, cash = m.rules?.cashLev ?? 1.5;
+    cmp.push(['MÅNADENS AKTIER', m.retPct, m.mode === 'kassa' ? `${lx(cash)} guld/olja` : m.mode === 'delvis' ? `${lx(lev)} aktie · ${lx(cash)} guld/olja` : `${lx(lev)} hävstång`, m.rawPct != null ? `utan hävstång ${pct(m.rawPct)}` : null]); }
   if (r.panic?.closed) cmp.push(['PANIKVECKAN', r.panic.avgPct, 'snitt per affär']);
   if (r.experiments?.closed) cmp.push(['ASIEN-GULD', r.experiments.sumPct, `${r.experiments.closed} affärer, summa`]);
   const by0 = 668, n = Math.max(1, cmp.length), bx0 = 715, bw = 845;
-  x.save(); x.strokeStyle = G; x.lineWidth = 3; x.shadowColor = G; x.shadowBlur = 10; rr(bx0, by0, bw, 140, 14); x.stroke(); x.restore();
-  x.fillStyle = 'rgba(0,0,0,0.6)'; rr(bx0, by0, bw, 140, 14); x.fill();
+  x.save(); x.strokeStyle = G; x.lineWidth = 3; x.shadowColor = G; x.shadowBlur = 10; rr(bx0, by0, bw, 150, 14); x.stroke(); x.restore();
+  x.fillStyle = 'rgba(0,0,0,0.6)'; rr(bx0, by0, bw, 150, 14); x.fill();
   x.font = font(800, 17); x.fillStyle = WH; x.fillText('VÅRA RESULTAT', bx0 + 25, by0 + 30);
-  cmp.forEach(([name, v, sub], i) => { const tx = bx0 + 15 + i * ((bw - 30) / n) + ((bw - 30) / n) / 2; x.textAlign = 'center';
+  cmp.forEach(([name, v, sub, sub2], i) => { const tx = bx0 + 15 + i * ((bw - 30) / n) + ((bw - 30) / n) / 2; x.textAlign = 'center';
     x.font = font(900, 36); x.fillStyle = v > 0 ? G : v < 0 ? R : WH; x.fillText(pct(v), tx, by0 + 84);
-    x.font = font(800, 14); x.fillStyle = WH; x.fillText(name, tx, by0 + 108); x.font = font(600, 12); x.fillStyle = GR; x.fillText(sub, tx, by0 + 127); x.textAlign = 'left'; });
+    x.font = font(800, 14); x.fillStyle = WH; x.fillText(name, tx, by0 + 108); x.font = font(600, 12); x.fillStyle = GR; x.fillText(sub, tx, by0 + 126); if (sub2) x.fillText(sub2, tx, by0 + 141); x.textAlign = 'left'; });
   if (r.benchmarks?.length) {
     x.font = font(700, 16); x.fillStyle = GR; x.textAlign = 'center';
-    x.fillText(`MARKNADEN SOM JÄMFÖRELSE: ${r.benchmarks.map(b => `${b.name.toUpperCase()} ${pct(b.changePct)}`).join('  ·  ')}`, bx0 + bw / 2, by0 + 172);
+    x.fillText(`MARKNADEN SOM JÄMFÖRELSE: ${r.benchmarks.map(b => `${b.name.toUpperCase()} ${pct(b.changePct)}`).join('  ·  ')}`, bx0 + bw / 2, by0 + 178);
     x.textAlign = 'left';
   }
   // Fotrad.
