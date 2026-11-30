@@ -1063,7 +1063,7 @@ async function loadReport(month) {
     ${r.verdict ? `<div class="rp-box rp-verdict">${r.verdict.headline ? `<b>${esc(r.verdict.headline)}</b>` : ''}<ul>${r.verdict.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>` : ''}
     <div class="rp-card"><img id="rp-card-img" alt="Resultatkort för ${esc(monthName(r.month))}"><button class="btn primary" id="rp-share">↗ Dela resultatkortet</button>
       <p class="muted small">Delas som bild, till exempel till Discord. Bara siffror från rapporten, inga länkar till appen.</p></div>
-    <p class="rp-line"><b>${S.closed} avslutade affärer.</b> ${S.wins} vinster, ${S.losses} förluster och ${S.breakeven} break-even.${S.open ? ` ${S.open} öppna affärer räknas den månad de stängs (se längre ner).` : ''}</p>
+    <p class="rp-line"><b>${S.closed} avslutade affärer.</b> ${S.wins} vinster, ${S.losses} förluster och ${S.breakeven} break-even. Affärer som fortfarande är öppna redovisas den månad de stängs.</p>
     <div class="calc-tiles">
       <div class="stat"><b class="num">${S.winRate == null ? '–' : sv(S.winRate) + ' %'}</b><span>vinstandel av alla ${S.closed} avslutade<br><span class="muted">break-even räknas inte som vinst</span></span></div>
       <div class="stat"><b class="num ${S.sumR > 0 ? 'pos' : S.sumR < 0 ? 'neg' : ''}">${sgn(S.sumR, 'R')}</b><span>summa för månaden<br><span class="muted">snitt ${sgn(S.avgR, 'R')} per affär</span></span></div>
@@ -1075,19 +1075,16 @@ async function loadReport(month) {
         <td class="r num small">${x.entry != null ? fmt(x.entry) : fmt(x.close)}${x.stop != null ? ` · ${fmt(x.stop)}` : ''}</td>
         <td class="r">${badgeOf(x)}<div class="num small">${x.result === 'öppen' ? (x.value != null ? `just nu ${sgn(x.value, x.unit)}` : '') : sgn(x.value, x.unit)}</div></td></tr>`).join('') || '<tr><td colspan="4" class="muted">Inga affärer avslutades den här månaden. Det redovisas också.</td></tr>'}
     </table>
-    ${r.openRows?.length ? `<h3 class="rp-sub">Öppna affärer <span class="muted small">(${r.month === new Date().toLocaleDateString('sv-SE').slice(0, 7) ? 'just nu' : 'vid månadens slut'} – räknas den månad de stängs)</span></h3>
-      <table class="rp-table rp-open">${r.openRows.map(x => `<tr><td class="num">${esc(x.date.slice(5))}</td><td><b>${esc(x.name)}</b> <span class="muted small">${esc(x.type)}${x.side === 'kort' ? ' · kort' : ''}</span>${x.hit ? ` <span class="tp-chip hit">TP${x.hit} ✓</span>` : ''}</td>
-        <td class="r num small">${x.value != null ? `just nu ${sgn(x.value, x.unit)}` : '–'}</td></tr>`).join('')}</table>` : ''}
     <div class="rp-grid">
       <div class="rp-box"><b>Jämförelse</b>
         <p>${(r.benchmarks?.length ? r.benchmarks : [r.benchmark]).map(b => `${esc(b.name)} <b>${sgn(b.changePct, '%')}</b>`).join(' · ')} under månaden.</p>
         <p>Förväntan från tioårstestet: cirka <b>+${sv(r.expected.avgR)} R</b> per affär och TP1 i ${r.expected.tp1Rate} % av affärerna. En enskild månad kan avvika mycket åt båda hållen.</p></div>
       ${r.panic ? `<div class="rp-box"><b>Panikveckan</b>
-        <p>${r.panic.trades} affärer${r.panic.open ? `, varav ${r.panic.open} öppna (just nu ${sgn(r.panic.nowPct, '%')} i snitt)` : ''}.</p>
+        <p>${r.panic.closed} avslutade affärer.</p>
         ${r.panic.closed ? `<p>Avslutade: summa <b class="${r.panic.sumPct >= 0 ? 'pos' : 'neg'}">${sgn(r.panic.sumPct, '%')}</b>, snitt ${sgn(r.panic.avgPct, '%')} per affär. Bästa ${sgn(r.panic.bestPct, '%')}, sämsta ${sgn(r.panic.worstPct, '%')}.</p>` : ''}
         <p class="muted small">Räknas i procent (inget stopp, inget R), från köpet på öppningen till stängningen på säljdagen, med 0,2 % i avgift. Ingår i vinstandelen men inte i summa R.</p></div>` : ''}
       ${r.experiments ? `<div class="rp-box"><b>Experiment</b> <span class="muted small">(NFP-guld, Fed-vändning, Asien-guld, Fed-natten)</span>
-        <p>${r.experiments.closed} avslutade${r.experiments.closed ? `, ${r.experiments.wins} med vinst, summa <b class="${r.experiments.sumPct >= 0 ? 'pos' : 'neg'}">${sgn(r.experiments.sumPct, '%')}</b>` : ''}${r.experiments.open ? `, ${r.experiments.open} öppna` : ''}.</p>
+        <p>${r.experiments.closed} avslutade${r.experiments.closed ? `, ${r.experiments.wins} med vinst, summa <b class="${r.experiments.sumPct >= 0 ? 'pos' : 'neg'}">${sgn(r.experiments.sumPct, '%')}</b>` : ''}.</p>
         <p class="muted small">Mäts framåt med liten insats. Räknas i procent i guld, silver eller olja, från stängningskursen signaldagen.</p></div>` : ''}
       ${r.monthly ? `<div class="rp-box"><b>Månadens aktier</b>
         <p>${esc([...r.monthly.names, ...(r.monthly.mode !== 'aktier' ? ['kassaläge (guld och olja kort)'] : [])].join(', '))} – beslutat ${esc(r.monthly.decided)}${r.monthly.backfilled ? ' <span class="muted">(räknat i efterhand)</span>' : ''}.</p>
@@ -1100,7 +1097,7 @@ async function loadReport(month) {
     </div>
     <div class="rp-box rp-honest"><b>Så räknas rapporten</b>
       <ul>
-        <li><b>Alla</b> affärer som avslutades under månaden räknas, också förlusterna. Inget räknas bort. En affär som är öppen vid månadens slut räknas den månad den stängs och visas under Öppna affärer tills dess.</li>
+        <li><b>Alla</b> affärer som avslutades under månaden räknas, också förlusterna. Inget räknas bort. En affär som är öppen vid månadens slut redovisas inte alls förrän i den månad den stängs.</li>
         <li>Nivåerna är de som frystes när signalen publicerades, med tidsstämpel. De ändras aldrig i efterhand.</li>
         <li>Vinstandelen räknas på alla avslutade affärer. Break-even (under ±0,1 R) räknas inte som vinst.</li>
         <li>Resultatet anges i R (1 R = förlusten om stoppet nås), så att små och stora affärer väger lika. Panikvecka och krypto anges i procent.</li>
@@ -2208,7 +2205,7 @@ function reportCardCanvas(r) {
     x.textAlign = 'center'; x.font = font(900, 32); x.fillStyle = colr; x.fillText(String(v), tx + tw / 2, ty + 46); x.font = font(700, 12); x.fillStyle = GR; x.fillText(l, tx + tw / 2, ty + 70); x.textAlign = 'left'; });
   // Pågående swingaffärer med tagna TP-nivåer (räknas som vinst/förlust först när de stängs).
   const isSwing = t => t.tps?.length && (t.type === 'OMX' || t.type === 'USA');
-  const swing = [...r.rows.filter(isSwing).map(t => ({ ...t, done: true })), ...(r.openRows || []).filter(isSwing)].slice(0, 4);
+  const swing = r.rows.filter(isSwing).slice(0, 4); // bara avslutade: öppna affärer redovisas den månad de stängs
   const tpTaken = swing.reduce((a, t) => a + (t.hit || 0), 0);
   if (swing.length) {
     const ox = 1040, oy = 408, ow = 520, oh = 48 + swing.length * 46;
@@ -2218,7 +2215,7 @@ function reportCardCanvas(r) {
     x.font = font(800, 16); x.fillStyle = G; x.textAlign = 'right'; x.fillText(`${tpTaken} TP-NIVÅER TAGNA`, ox + ow - 18, oy + 28); x.textAlign = 'left';
     swing.forEach((t, i) => { const y = oy + 44 + i * 46;
       x.font = font(800, 19); x.fillStyle = WH; x.fillText(t.name.replace(/ [ABC]$/, '').toUpperCase().slice(0, 12), ox + 20, y + 18);
-      x.font = font(700, 11); x.fillStyle = t.done ? G : GR; x.fillText(t.done ? 'STÄNGD' : 'PÅGÅR', ox + 20, y + 34);
+      x.font = font(700, 11); x.fillStyle = GR; x.fillText(`STÄNGD ${+(t.exitDate || t.date).slice(8)}/${+(t.exitDate || t.date).slice(5, 7)}`, ox + 20, y + 34);
       t.tps.slice(0, 3).forEach((_, k) => { const tx = ox + 205 + k * 82, on = (t.hit || 0) > k;
         x.fillStyle = on ? 'rgba(57,211,83,0.22)' : 'rgba(255,255,255,0.05)'; rr(tx, y, 74, 32, 8); x.fill();
         x.strokeStyle = on ? G2 : 'rgba(255,255,255,0.25)'; x.lineWidth = 2; rr(tx, y, 74, 32, 8); x.stroke();
