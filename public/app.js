@@ -2150,7 +2150,7 @@ function reportCardCanvas(r) {
   const closed = r.rows.filter(t => t.result !== 'öppen' && t.result !== 'okänd' && t.value != null);
   let acc = 0; const pts = [0, ...closed.map(t => (acc += Math.max(-3, Math.min(3, t.value))))];
   const up = acc >= 0, col = up ? G : R;
-  const cx0 = 1010, cx1 = 1560, cy0 = 470, cy1 = 90, mn = Math.min(...pts), mx = Math.max(...pts, mn + 1);
+  const cx0 = 1040, cx1 = 1560, cy0 = 400, cy1 = 80, mn = Math.min(...pts), mx = Math.max(...pts, mn + 1);
   const P = i => [cx0 + (cx1 - cx0) * i / Math.max(1, pts.length - 1), cy0 - (cy0 - cy1) * (pts[i] - mn) / (mx - mn)];
   x.save(); x.shadowColor = col; x.shadowBlur = 30; x.strokeStyle = col; x.lineWidth = 9; x.lineJoin = 'round'; x.beginPath();
   pts.forEach((_, i) => { const [a, b] = P(i); i ? x.lineTo(a, b) : x.moveTo(a, b); }); x.stroke();
@@ -2158,7 +2158,7 @@ function reportCardCanvas(r) {
   x.fillStyle = col; x.beginPath(); x.moveTo(ea + 34 * Math.cos(ang), eb + 34 * Math.sin(ang));
   x.lineTo(ea + 22 * Math.cos(ang + 2.4), eb + 22 * Math.sin(ang + 2.4)); x.lineTo(ea + 22 * Math.cos(ang - 2.4), eb + 22 * Math.sin(ang - 2.4)); x.fill(); x.restore();
   // Ljusstakar som dekor bakom kurvan.
-  for (let i = 0; i < 26; i++) { const bx = 1000 + i * 22, h = 20 + ((i * 37) % 60), by = 520 - (up ? i * 12 : (26 - i) * 6) - h; x.fillStyle = (i * 7) % 3 ? 'rgba(57,211,83,0.22)' : 'rgba(255,59,59,0.18)'; x.fillRect(bx, by, 10, h); }
+  for (let i = 0; i < 26; i++) { const bx = 1040 + i * 20, h = 20 + ((i * 37) % 60), by = 420 - (up ? i * 10 : (26 - i) * 5) - h; x.fillStyle = (i * 7) % 3 ? 'rgba(57,211,83,0.22)' : 'rgba(255,59,59,0.18)'; x.fillRect(bx, by, 10, h); }
   // Märke och rubrik.
   x.font = font(700, 26); x.fillStyle = GR; x.textAlign = 'center'; x.fillText('TRENDJAKT', 330, 46); x.textAlign = 'left';
   x.strokeStyle = GR; x.lineWidth = 2; x.beginPath(); x.moveTo(150, 37); x.lineTo(240, 37); x.moveTo(420, 37); x.lineTo(510, 37); x.stroke();
@@ -2173,7 +2173,7 @@ function reportCardCanvas(r) {
   let lx = 52; const seg = (t, colr) => { lx += condensed(t, lx, 272, 36, colr, { sx: 0.8 }) + 6; };
   seg(`${S.closed} TRADES.`, WH); seg(`${S.wins} ${S.wins === 1 ? 'VINNARE' : 'VINNARE'}.`, G); seg(`${S.breakeven} BE.`, WH); seg(`${S.losses} ${S.losses === 1 ? 'FÖRLUST' : 'FÖRLUSTER'}.`, R);
   // Vänster: affärerna.
-  const list = closed.slice(-16), boxY = 300, rowH = Math.min(34, Math.floor(470 / Math.max(8, list.length)));
+  const list = closed.slice(-20), boxY = 300, rowH = Math.min(34, Math.floor(520 / Math.max(8, list.length)));
   x.save(); x.strokeStyle = G; x.lineWidth = 3; x.shadowColor = G; x.shadowBlur = 10; rr(40, boxY, 650, list.length * rowH + 24, 14); x.stroke(); x.restore();
   x.fillStyle = 'rgba(0,0,0,0.55)'; rr(40, boxY, 650, list.length * rowH + 24, 14); x.fill();
   const icon = (px, py, kind) => { x.beginPath(); x.arc(px, py, 11, 0, 7); x.fillStyle = kind === 'vinst' ? G2 : kind === 'förlust' ? R : '#8a9096'; x.fill();
@@ -2190,7 +2190,7 @@ function reportCardCanvas(r) {
     x.font = font(800, 18); x.fillStyle = t.side === 'kort' ? R : G2; x.fillText(t.side === 'kort' ? 'SHORT' : 'LONG', 420, y);
     icon(518, y - 6, t.result);
     x.font = font(800, 18); x.fillStyle = t.result === 'förlust' ? R : t.result === 'vinst' ? G2 : GR;
-    x.fillText(`${t.result === 'vinst' ? 'VINST' : t.result === 'förlust' ? 'FÖRLUST' : 'BE'} ${t.unit === 'R' ? `${t.value > 0 ? '+' : ''}${sv(t.value)}R` : pct(t.value)}`, 538, y);
+    x.fillText(`${t.result === 'vinst' ? 'VINST' : t.result === 'förlust' ? 'FÖRLUST' : 'BE'}${t.hit ? ` TP${t.hit}` : ''} ${t.unit === 'R' ? `${t.value > 0 ? '+' : ''}${sv(t.value.toFixed(1))}R` : pct(t.value)}`, 538, y);
   });
   if (closed.length > list.length) { x.font = font(700, 16); x.fillStyle = GR; x.fillText(`+ ${closed.length - list.length} till i appen`, 60, boxY + list.length * rowH + 44); }
   // Mitten: vinstandel och brickor.
@@ -2206,25 +2206,43 @@ function reportCardCanvas(r) {
   tiles.forEach(([v, l, colr], i) => { const tx = mx0 + i * (tw + 5), ty = boxY + 240;
     x.fillStyle = 'rgba(0,0,0,0.6)'; rr(tx, ty, tw, 86, 10); x.fill(); x.strokeStyle = 'rgba(157,255,31,0.45)'; x.lineWidth = 2; rr(tx, ty, tw, 86, 10); x.stroke();
     x.textAlign = 'center'; x.font = font(900, 32); x.fillStyle = colr; x.fillText(String(v), tx + tw / 2, ty + 46); x.font = font(700, 12); x.fillStyle = GR; x.fillText(l, tx + tw / 2, ty + 70); x.textAlign = 'left'; });
-  // Slogan till höger.
-  x.save(); x.translate(1360, 560); x.rotate(-0.08); x.textAlign = 'right';
-  x.font = font(900, 30, true); x.fillStyle = WH; x.fillText('PLANEN.', 200, 0); x.fillText('STOPPET.', 200, 36); x.fillStyle = G; x.fillText('TÅLAMODET.', 200, 72); x.restore();
-  // Nederst: jämförelse mot index och AI-tradern.
+  // Pågående swingaffärer med tagna TP-nivåer (räknas som vinst/förlust först när de stängs).
+  const swing = (r.openRows || []).filter(t => t.tps?.length && (t.type === 'OMX' || t.type === 'USA')).slice(0, 4);
+  if (swing.length) {
+    const ox = 1040, oy = 430, ow = 520, oh = 40 + swing.length * 52;
+    x.save(); x.strokeStyle = G; x.lineWidth = 3; x.shadowColor = G; x.shadowBlur = 10; rr(ox, oy, ow, oh, 14); x.stroke(); x.restore();
+    x.fillStyle = 'rgba(0,0,0,0.65)'; rr(ox, oy, ow, oh, 14); x.fill();
+    x.font = font(800, 16); x.fillStyle = WH; x.fillText('PÅGÅENDE SWINGAFFÄRER', ox + 20, oy + 28);
+    x.font = font(600, 12); x.fillStyle = GR; x.textAlign = 'right'; x.fillText('räknas när de stängs', ox + ow - 18, oy + 28); x.textAlign = 'left';
+    swing.forEach((t, i) => { const y = oy + 50 + i * 52;
+      x.font = font(800, 19); x.fillStyle = WH; x.fillText(t.name.replace(/ [ABC]$/, '').toUpperCase().slice(0, 12), ox + 20, y + 22);
+      t.tps.slice(0, 3).forEach((_, k) => { const tx = ox + 205 + k * 82, on = (t.hit || 0) > k;
+        x.fillStyle = on ? 'rgba(57,211,83,0.22)' : 'rgba(255,255,255,0.05)'; rr(tx, y, 74, 32, 8); x.fill();
+        x.strokeStyle = on ? G2 : 'rgba(255,255,255,0.25)'; x.lineWidth = 2; rr(tx, y, 74, 32, 8); x.stroke();
+        x.textAlign = 'center'; x.font = font(800, 15); x.fillStyle = on ? G : GR; x.fillText(`TP${k + 1}${on ? ' ✓' : ''}`, tx + 37, y + 22); x.textAlign = 'left'; });
+      x.textAlign = 'right'; x.font = font(800, 16); x.fillStyle = t.value > 0 ? G : t.value < 0 ? R : GR; x.fillText(t.value == null ? '' : `${t.value > 0 ? '+' : ''}${sv(t.value.toFixed(1))}${t.unit === 'R' ? 'R' : ' %'}`, ox + ow - 18, y + 22); x.textAlign = 'left'; });
+  }
+  // Nederst: våra resultat (färgade) och marknaden som grå jämförelse, så att index inte ser ut som våra vinster.
   const cmp = [];
   if (r.account) cmp.push(['AI-TRADERN', r.account.changePct, 'fiktivt konto']);
   if (r.monthly?.retPct != null) cmp.push(['MÅNADENS AKTIER', r.monthly.retPct, r.monthly.open ? 'hittills' : 'med hävstång']);
   if (r.panic?.closed) cmp.push(['PANIKVECKAN', r.panic.avgPct, 'snitt per affär']);
-  for (const b of r.benchmarks || []) cmp.push([b.name.toUpperCase(), b.changePct, 'index']);
-  const by0 = 690, bw = 1520 - 680, n = Math.max(1, cmp.length), cw = bw / n;
-  x.save(); x.strokeStyle = G; x.lineWidth = 3; x.shadowColor = G; x.shadowBlur = 10; rr(715, by0, 845, 150, 14); x.stroke(); x.restore();
-  x.fillStyle = 'rgba(0,0,0,0.6)'; rr(715, by0, 845, 150, 14); x.fill();
-  x.font = font(800, 17); x.fillStyle = WH; x.fillText('MÅNADEN MOT INDEX', 740, by0 + 32);
-  cmp.forEach(([name, v, sub], i) => { const tx = 730 + i * (820 / n) + (820 / n) / 2; x.textAlign = 'center';
-    x.font = font(900, 34); x.fillStyle = v > 0 ? G : v < 0 ? R : WH; x.fillText(pct(v), tx, by0 + 88);
-    x.font = font(800, 14); x.fillStyle = WH; x.fillText(name, tx, by0 + 114); x.font = font(600, 12); x.fillStyle = GR; x.fillText(sub, tx, by0 + 134); x.textAlign = 'left'; });
+  if (r.experiments?.closed) cmp.push(['ASIEN-GULD', r.experiments.sumPct, `${r.experiments.closed} affärer, summa`]);
+  const by0 = 668, n = Math.max(1, cmp.length), bx0 = 715, bw = 845;
+  x.save(); x.strokeStyle = G; x.lineWidth = 3; x.shadowColor = G; x.shadowBlur = 10; rr(bx0, by0, bw, 140, 14); x.stroke(); x.restore();
+  x.fillStyle = 'rgba(0,0,0,0.6)'; rr(bx0, by0, bw, 140, 14); x.fill();
+  x.font = font(800, 17); x.fillStyle = WH; x.fillText('VÅRA RESULTAT', bx0 + 25, by0 + 30);
+  cmp.forEach(([name, v, sub], i) => { const tx = bx0 + 15 + i * ((bw - 30) / n) + ((bw - 30) / n) / 2; x.textAlign = 'center';
+    x.font = font(900, 36); x.fillStyle = v > 0 ? G : v < 0 ? R : WH; x.fillText(pct(v), tx, by0 + 84);
+    x.font = font(800, 14); x.fillStyle = WH; x.fillText(name, tx, by0 + 108); x.font = font(600, 12); x.fillStyle = GR; x.fillText(sub, tx, by0 + 127); x.textAlign = 'left'; });
+  if (r.benchmarks?.length) {
+    x.font = font(700, 16); x.fillStyle = GR; x.textAlign = 'center';
+    x.fillText(`MARKNADEN SOM JÄMFÖRELSE: ${r.benchmarks.map(b => `${b.name.toUpperCase()} ${pct(b.changePct)}`).join('  ·  ')}`, bx0 + bw / 2, by0 + 172);
+    x.textAlign = 'left';
+  }
   // Fotrad.
-  x.font = font(800, 20, true); x.fillStyle = WH; x.textAlign = 'center'; x.fillText('"HANDLA PLANEN, INTE KÄNSLAN"', W / 2, 880); x.textAlign = 'left';
-  x.strokeStyle = GR; x.lineWidth = 2; x.beginPath(); x.moveTo(420, 872); x.lineTo(560, 872); x.moveTo(1040, 872); x.lineTo(1180, 872); x.stroke();
+  x.font = font(800, 20, true); x.fillStyle = WH; x.textAlign = 'center'; x.fillText('"HANDLA PLANEN, INTE KÄNSLAN"', W / 2, 886); x.textAlign = 'left';
+  x.strokeStyle = GR; x.lineWidth = 2; x.beginPath(); x.moveTo(420, 879); x.lineTo(560, 879); x.moveTo(1040, 879); x.lineTo(1180, 879); x.stroke();
   return c;
 }
 async function shareReportCard(r) {
