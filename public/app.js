@@ -2150,7 +2150,7 @@ function reportCardCanvas(r) {
   const closed = r.rows.filter(t => t.result !== 'öppen' && t.result !== 'okänd' && t.value != null);
   let acc = 0; const pts = [0, ...closed.map(t => (acc += Math.max(-3, Math.min(3, t.value))))];
   const up = acc >= 0, col = up ? G : R;
-  const cx0 = 1040, cx1 = 1560, cy0 = 400, cy1 = 80, mn = Math.min(...pts), mx = Math.max(...pts, mn + 1);
+  const cx0 = 1040, cx1 = 1560, cy0 = 380, cy1 = 80, mn = Math.min(...pts), mx = Math.max(...pts, mn + 1);
   const P = i => [cx0 + (cx1 - cx0) * i / Math.max(1, pts.length - 1), cy0 - (cy0 - cy1) * (pts[i] - mn) / (mx - mn)];
   x.save(); x.shadowColor = col; x.shadowBlur = 30; x.strokeStyle = col; x.lineWidth = 9; x.lineJoin = 'round'; x.beginPath();
   pts.forEach((_, i) => { const [a, b] = P(i); i ? x.lineTo(a, b) : x.moveTo(a, b); }); x.stroke();
@@ -2202,21 +2202,23 @@ function reportCardCanvas(r) {
   condensed('WINRATE', mx0 + mw / 2, boxY + 168, 60, WH, { align: 'center', sx: 0.8 });
   x.font = font(800, 15); x.fillStyle = G; x.textAlign = 'center'; x.fillText('PÅ AVGJORDA TRADES', mx0 + mw / 2, boxY + 196);
   x.font = font(700, 13); x.fillStyle = GR; x.fillText(`(${S.wins} VINSTER AV ${decided} AVGJORDA)`, mx0 + mw / 2, boxY + 216); x.textAlign = 'left';
-  const tpTaken = [...r.rows, ...(r.openRows || [])].filter(t => t.tps?.length).reduce((a, t) => a + (t.hit || 0), 0);
-  const tiles = [[S.closed, 'TRADES', WH], [S.wins, 'VINSTER', G], [S.breakeven, 'BE', GR], [S.losses, 'FÖRLUST', R], [tpTaken, 'TP TAGNA', G]], tw = (mw - 20) / 5;
+  const tiles = [[S.closed, 'TRADES', WH], [S.wins, 'VINSTER', G], [S.breakeven, 'BE', GR], [S.losses, 'FÖRLUST', R]], tw = (mw - 15) / 4;
   tiles.forEach(([v, l, colr], i) => { const tx = mx0 + i * (tw + 5), ty = boxY + 240;
     x.fillStyle = 'rgba(0,0,0,0.6)'; rr(tx, ty, tw, 86, 10); x.fill(); x.strokeStyle = 'rgba(157,255,31,0.45)'; x.lineWidth = 2; rr(tx, ty, tw, 86, 10); x.stroke();
-    x.textAlign = 'center'; x.font = font(900, 30); x.fillStyle = colr; x.fillText(String(v), tx + tw / 2, ty + 46); x.font = font(700, 10.5); x.fillStyle = GR; x.fillText(l, tx + tw / 2, ty + 70); x.textAlign = 'left'; });
+    x.textAlign = 'center'; x.font = font(900, 32); x.fillStyle = colr; x.fillText(String(v), tx + tw / 2, ty + 46); x.font = font(700, 12); x.fillStyle = GR; x.fillText(l, tx + tw / 2, ty + 70); x.textAlign = 'left'; });
   // Pågående swingaffärer med tagna TP-nivåer (räknas som vinst/förlust först när de stängs).
-  const swing = (r.openRows || []).filter(t => t.tps?.length && (t.type === 'OMX' || t.type === 'USA')).slice(0, 4);
+  const isSwing = t => t.tps?.length && (t.type === 'OMX' || t.type === 'USA');
+  const swing = [...r.rows.filter(isSwing).map(t => ({ ...t, done: true })), ...(r.openRows || []).filter(isSwing)].slice(0, 4);
+  const tpTaken = swing.reduce((a, t) => a + (t.hit || 0), 0);
   if (swing.length) {
-    const ox = 1040, oy = 430, ow = 520, oh = 40 + swing.length * 52;
+    const ox = 1040, oy = 408, ow = 520, oh = 48 + swing.length * 46;
     x.save(); x.strokeStyle = G; x.lineWidth = 3; x.shadowColor = G; x.shadowBlur = 10; rr(ox, oy, ow, oh, 14); x.stroke(); x.restore();
     x.fillStyle = 'rgba(0,0,0,0.65)'; rr(ox, oy, ow, oh, 14); x.fill();
-    x.font = font(800, 16); x.fillStyle = WH; x.fillText('PÅGÅENDE SWINGAFFÄRER', ox + 20, oy + 28);
-    x.font = font(600, 12); x.fillStyle = GR; x.textAlign = 'right'; x.fillText('räknas när de stängs', ox + ow - 18, oy + 28); x.textAlign = 'left';
-    swing.forEach((t, i) => { const y = oy + 50 + i * 52;
-      x.font = font(800, 19); x.fillStyle = WH; x.fillText(t.name.replace(/ [ABC]$/, '').toUpperCase().slice(0, 12), ox + 20, y + 22);
+    x.font = font(800, 16); x.fillStyle = WH; x.fillText(`SWINGAFFÄRER I ${new Date(r.month + '-15T12:00:00Z').toLocaleDateString('sv-SE', { month: 'long' }).toUpperCase()}`, ox + 20, oy + 28);
+    x.font = font(800, 16); x.fillStyle = G; x.textAlign = 'right'; x.fillText(`${tpTaken} TP-NIVÅER TAGNA`, ox + ow - 18, oy + 28); x.textAlign = 'left';
+    swing.forEach((t, i) => { const y = oy + 44 + i * 46;
+      x.font = font(800, 19); x.fillStyle = WH; x.fillText(t.name.replace(/ [ABC]$/, '').toUpperCase().slice(0, 12), ox + 20, y + 18);
+      x.font = font(700, 11); x.fillStyle = t.done ? G : GR; x.fillText(t.done ? 'STÄNGD' : 'PÅGÅR', ox + 20, y + 34);
       t.tps.slice(0, 3).forEach((_, k) => { const tx = ox + 205 + k * 82, on = (t.hit || 0) > k;
         x.fillStyle = on ? 'rgba(57,211,83,0.22)' : 'rgba(255,255,255,0.05)'; rr(tx, y, 74, 32, 8); x.fill();
         x.strokeStyle = on ? G2 : 'rgba(255,255,255,0.25)'; x.lineWidth = 2; rr(tx, y, 74, 32, 8); x.stroke();
