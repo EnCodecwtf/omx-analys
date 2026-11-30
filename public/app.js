@@ -2202,10 +2202,11 @@ function reportCardCanvas(r) {
   condensed('WINRATE', mx0 + mw / 2, boxY + 168, 60, WH, { align: 'center', sx: 0.8 });
   x.font = font(800, 15); x.fillStyle = G; x.textAlign = 'center'; x.fillText('PÅ AVGJORDA TRADES', mx0 + mw / 2, boxY + 196);
   x.font = font(700, 13); x.fillStyle = GR; x.fillText(`(${S.wins} VINSTER AV ${decided} AVGJORDA)`, mx0 + mw / 2, boxY + 216); x.textAlign = 'left';
-  const tiles = [[S.closed, 'TRADES', WH], [S.wins, 'VINSTER', G], [S.breakeven, 'BE', GR], [S.losses, 'FÖRLUST', R]], tw = (mw - 15) / 4;
+  const tpTaken = [...r.rows, ...(r.openRows || [])].filter(t => t.tps?.length).reduce((a, t) => a + (t.hit || 0), 0);
+  const tiles = [[S.closed, 'TRADES', WH], [S.wins, 'VINSTER', G], [S.breakeven, 'BE', GR], [S.losses, 'FÖRLUST', R], [tpTaken, 'TP TAGNA', G]], tw = (mw - 20) / 5;
   tiles.forEach(([v, l, colr], i) => { const tx = mx0 + i * (tw + 5), ty = boxY + 240;
     x.fillStyle = 'rgba(0,0,0,0.6)'; rr(tx, ty, tw, 86, 10); x.fill(); x.strokeStyle = 'rgba(157,255,31,0.45)'; x.lineWidth = 2; rr(tx, ty, tw, 86, 10); x.stroke();
-    x.textAlign = 'center'; x.font = font(900, 32); x.fillStyle = colr; x.fillText(String(v), tx + tw / 2, ty + 46); x.font = font(700, 12); x.fillStyle = GR; x.fillText(l, tx + tw / 2, ty + 70); x.textAlign = 'left'; });
+    x.textAlign = 'center'; x.font = font(900, 30); x.fillStyle = colr; x.fillText(String(v), tx + tw / 2, ty + 46); x.font = font(700, 10.5); x.fillStyle = GR; x.fillText(l, tx + tw / 2, ty + 70); x.textAlign = 'left'; });
   // Pågående swingaffärer med tagna TP-nivåer (räknas som vinst/förlust först när de stängs).
   const swing = (r.openRows || []).filter(t => t.tps?.length && (t.type === 'OMX' || t.type === 'USA')).slice(0, 4);
   if (swing.length) {
