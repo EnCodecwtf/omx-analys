@@ -9,6 +9,9 @@ on:
       instruments:
         description: 'Instrument (tomt = S&P och Nasdaq), t.ex. XAUUSD'
         default: ''
+      parallel:
+        description: 'Antal år som hämtas samtidigt'
+        default: '3'
 
 permissions:
   contents: write
@@ -18,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 350
     strategy:
-      max-parallel: 3
+      max-parallel: ${{ fromJson(github.event.inputs.parallel || '3') }}
       fail-fast: false
       matrix:
         year: ${{ fromJson(github.event.inputs.years) }}
