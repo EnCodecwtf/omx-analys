@@ -10,7 +10,7 @@ import * as signalLog from './lib/log.js';
 import { notifySignal, notifyEvent, notifyText } from './lib/notify.js';
 import * as monthly from './lib/monthly.js';
 import { freeView } from './lib/freeview.js';
-import { EXPERIMENTS, experimentSignal, expOutcome, ASIA, asiaSignal, asiaOutcome, FED_NIGHT, fedNightSignal, fedNightOutcome } from './lib/experiments.js';
+import { EXPERIMENTS, experimentSignal, expOutcome, ASIA, asiaSignal, asiaOutcome, FED_NIGHT, fedNightSignal, fedNightOutcome, INDEX_BOUNCE, indexBounceSignal, indexBounceOutcome } from './lib/experiments.js';
 import { igStatus, igEnabled, configureIg, igTryLogin } from './lib/ig.js';
 import crypto from 'node:crypto';
 import { vapidKeys, subscribe, unsubscribe, pushAll } from './lib/push.js';
@@ -1144,7 +1144,7 @@ async function goldHours() {
   goldHoursCache = { at: Date.now(), rows };
   return rows;
 }
-const expOutcomeFor = async e => e.exp === ASIA.id ? asiaOutcome(e, await goldHours()) : e.exp === FED_NIGHT.id ? fedNightOutcome(e, await fetchBars(e.symbol)) : expOutcome(e, await fetchBars(e.symbol));
+const expOutcomeFor = async e => e.exp === INDEX_BOUNCE.id ? indexBounceOutcome(e, await fetchBars(e.symbol, { range: '1y' }), { today: monthly.nyNow().date }) : e.exp === ASIA.id ? asiaOutcome(e, await goldHours()) : e.exp === FED_NIGHT.id ? fedNightOutcome(e, await fetchBars(e.symbol)) : expOutcome(e, await fetchBars(e.symbol));
 async function experimentCheck() {
   const ny = monthly.nyNow(), added = [];
   for (const x of Object.values(EXPERIMENTS)) {
@@ -1163,6 +1163,15 @@ async function experimentCheck() {
       if (e) for (const r of await recordFree([e])) { await notifySignal(r); added.push(r); }
     }
   } catch (err) { console.error('Fed-natten:', err.message); }
+  // Indexstudsen: 15.25–15.40 i New York (21.25–21.40 svensk tid), så att det hinns före stängningen.
+  if (monthly.isNyseDay(ny.date) && ny.min >= INDEX_BOUNCE.from && ny.min <= INDEX_BOUNCE.to) {
+    for (const m of INDEX_BOUNCE.markets) {
+      try {
+        const e = indexBounceSignal(await fetchBars(m.symbol, { range: '2y' }), { date: ny.date, nyMin: ny.min, ...m });
+        if (e) for (const r of await recordFree([e])) { await notifySignal(r); added.push(r); }
+      } catch (err) { console.error('Indexstudsen:', m.symbol, err.message); }
+    }
+  }
   // Asien-guld: varje handelsdag kl 02.05–04.00 i New York (08.05–10.00 svensk tid).
   // Pausas om de senaste 40 affärerna sammantaget gått minus (regeln förlorade 2015–2023).
   try {
@@ -1201,7 +1210,7 @@ async function liveCheck({ force = false } = {}) {
         const ny = monthly.nyNow();
         // Asien-guld: påminnelse att stänga från 15.35 i New York (21.35 svensk tid), före 22.00.
         // Fed-natten: sälj när USA öppnar beslutsdagen (09.25 i New York, 15.25 svensk tid).
-        const exitNow = e.exp === ASIA.id ? ny.date === e.exitDate && ny.min >= ASIA.exit - 10 : e.exp === FED_NIGHT.id ? ny.date === e.exitDate && ny.min >= FED_NIGHT.exitMin - 5 : ny.date >= e.exitDate;
+        const exitNow = e.exp === INDEX_BOUNCE.id ? !!o.sellNow && ny.min >= INDEX_BOUNCE.from && ny.min <= INDEX_BOUNCE.to + 15 : e.exp === ASIA.id ? ny.date === e.exitDate && ny.min >= ASIA.exit - 10 : e.exp === FED_NIGHT.id ? ny.date === e.exitDate && ny.min >= FED_NIGHT.exitMin - 5 : ny.date >= e.exitDate;
         const sameDay = (e.exp === ASIA.id || e.exp === FED_NIGHT.id) && o.why === 'säljdag' && ny.date === e.exitDate;
         const kinds = o.state === 'stängd' && o.why !== 'säljdag' ? [o.why === 'mål' ? 'tp' : 'stop'] : (o.state === 'öppen' || sameDay) && exitNow ? ['exit'] : [];
         if (o.state === 'stängd' && o.exitDate < new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10)) { await signalLog.markAlerts(id, kinds); continue; }

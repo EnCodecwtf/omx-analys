@@ -66,3 +66,27 @@ test('Fed-natten: signal 15.20–15.58 dagen före beslut, sälj på öppningen 
   assert.ok(Math.abs(o.pct - (607 / 605 - 1 - 0.0006) * 100) < 0.01);
   assert.equal(fedNightOutcome(e, bars.slice(0, 1)).state, 'öppen');
 });
+
+test('Indexstudsen: köp efter två dagars fall över 200-dagars snittet, sälj över 5-dagars snittet', async () => {
+  const { indexBounceSignal, indexBounceOutcome, rsi2 } = await import('../lib/experiments.js');
+  const mk = (i, c, l = c * 0.995) => ({ t: Date.parse('2025-01-01T21:00:00Z') / 1000 + i * 86400, o: c, h: c * 1.005, l, c });
+  const bars = Array.from({ length: 260 }, (_, i) => mk(i, 1000 + i * 2));
+  const n = bars.length; bars.push(mk(n, 1500), mk(n + 1, 1480)); // två dagar ned
+  const date = new Date(bars.at(-1).t * 1000).toISOString().slice(0, 10);
+  assert.ok(rsi2(bars.map(b => b.c)) < 15);
+  assert.equal(indexBounceSignal(bars, { date, nyMin: 15 * 60, symbol: '^NDX', asset: 'Nasdaq 100' }), null); // för tidigt
+  const e = indexBounceSignal(bars, { date, nyMin: 15 * 60 + 30, symbol: '^NDX', asset: 'Nasdaq 100' });
+  assert.equal(e.exp, 'index-bounce'); assert.equal(e.close, 1480); assert.equal(e.stop, 1435.6);
+  // Dagen efter stänger över 5-dagars snittet: såld med vinst.
+  const up = [...bars, mk(n + 2, 1530)];
+  const o = indexBounceOutcome(e, up);
+  assert.equal(o.state, 'stängd'); assert.equal(o.why, 'säljdag'); assert.ok(o.pct > 3);
+  // Under dagen (dagens stapel inte stängd): säljnotis, affären är fortfarande öppen.
+  const today = new Date(up.at(-1).t * 1000).toISOString().slice(0, 10);
+  const live = indexBounceOutcome(e, up, { today });
+  assert.equal(live.state, 'öppen'); assert.equal(live.sellNow, true);
+  // Faller under stoppet: stängd med −3 % minus avgift.
+  const down = [...bars, mk(n + 2, 1440, 1430)];
+  const s = indexBounceOutcome(e, down);
+  assert.equal(s.why, 'stopp'); assert.equal(s.pct, -3.06);
+});

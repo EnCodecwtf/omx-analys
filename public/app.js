@@ -757,6 +757,7 @@ function tradeBar(e) {
 // Nästa steg i klartext.
 function nextStep(e) {
   const entry = e.entry ?? e.close, hit = e.hit || 0, act = e.kind === 'short' ? 'stäng' : 'sälj';
+  if (e.kind === 'exp' && e.exp === 'index-bounce') return `Köpt ${esc(e.date)} på ${fmt(e.close)} (mini cirka ${e.lev || 2}x). Stopp <b>${fmt(e.stop)}</b> (3 % i index). Sälj när ${esc(e.name)} stänger över sitt 5-dagars snitt, senast efter 10 dagar. Säljnotis runt 21.40.`;
   if (e.kind === 'exp' && e.exp === 'fed-night') return `Köpt ${esc(e.date)} på ${fmt(e.close)} (Nasdaq-mini cirka ${e.lev || 3}x). Sälj <b>${esc(wd(e.exitDate))} 15.30</b> när USA öppnar, före Feds besked. Inget stopp. Halv insats.`;
   if (e.kind === 'exp') return `${e.side === 'lång' ? 'Köpt' : 'Blankad'} ${esc(e.date)} på ${fmt(e.close)}. Stopp ${fmt(e.stop)}${e.tp ? `, mål <b>${fmt(e.tp)}</b>` : ''}. ${e.exitAt ? `Stäng i dag kl <b>${esc(e.exitAt)}</b>.` : `Stäng senast <b>${esc(wd(e.exitDate))}</b>.`}${e.size < 1 ? ' Halv insats.' : ''} Resultatet visas i guldets/råvarans rörelse utan hävstång – med en mini på 2–3x blir det 2–3 gånger så mycket, åt båda hållen.`;
   if (e.kind === 'panic' || e.kind === 'crypto') return e.state === 'väntar på köp' ? `Köp på öppningen nästa handelsdag. Sälj på stängningen ${esc(e.exitDate)}.` : `${e.buyDate ? `Köpt ${esc(e.buyDate)}. ` : ''}Inget att göra förrän säljdagen: sälj på stängningen <b>${esc(wd(e.exitDate))}</b>, oavsett kurs.`;
@@ -2177,7 +2178,7 @@ function reportCardCanvas(r) {
     x.strokeStyle = '#061006'; x.lineWidth = 3.2; x.beginPath();
     if (kind === 'vinst') { x.moveTo(px - 5, py); x.lineTo(px - 1, py + 4); x.lineTo(px + 6, py - 4); } else if (kind === 'förlust') { x.moveTo(px - 4.5, py - 4.5); x.lineTo(px + 4.5, py + 4.5); x.moveTo(px + 4.5, py - 4.5); x.lineTo(px - 4.5, py + 4.5); } else { x.moveTo(px - 5, py); x.lineTo(px + 5, py); }
     x.stroke(); };
-  const tag = t => t.type === 'Experiment' ? ({ 'asia-gold': 'ASIEN', 'fed-night': 'FED', 'nfp-gold': 'NFP' }[t.exp] || 'EXP') : ({ 'Panikvecka': 'PANIK', 'OMX': 'SWING', 'USA': 'USA', 'Krypto': 'KRYPTO', 'Blankning (AI)': 'AI' }[t.type] || '');
+  const tag = t => t.type === 'Indexstudsen' ? 'STUDS' : t.type === 'Experiment' ? ({ 'asia-gold': 'ASIEN', 'fed-night': 'FED', 'nfp-gold': 'NFP' }[t.exp] || 'EXP') : ({ 'Panikvecka': 'PANIK', 'OMX': 'SWING', 'USA': 'USA', 'Krypto': 'KRYPTO', 'Blankning (AI)': 'AI' }[t.type] || '');
   list.forEach((t, i) => {
     const y = boxY + 22 + i * rowH + rowH / 2;
     icon(66, y - 6, t.result);
@@ -2228,6 +2229,7 @@ function reportCardCanvas(r) {
   if (r.monthly?.retPct != null) { const m = r.monthly, lx = v => `${sv(v)}x`, lev = m.lev ?? m.rules?.stockLev, cash = m.rules?.cashLev ?? 1.5;
     cmp.push(['MÅNADENS AKTIER', m.retPct, m.mode === 'kassa' ? `${lx(cash)} guld/olja` : m.mode === 'delvis' ? `${lx(lev)} aktie · ${lx(cash)} guld/olja` : `${lx(lev)} hävstång`, m.rawPct != null ? `utan hävstång ${pct(m.rawPct)}${m.backfilled ? ' · räknat i efterhand' : ''}` : null]); }
   if (r.panic?.closed) cmp.push(['PANIKVECKAN', r.panic.avgPct, 'snitt per affär']);
+  if (r.bounce?.closed) cmp.push(['INDEXSTUDSEN', r.bounce.sumPct, `${r.bounce.closed} affärer, summa`]);
   if (r.experiments?.closed) { const ex = r.rows.filter(t => t.type === 'Experiment'), allAsia = ex.length && ex.every(t => t.exp === 'asia-gold');
     cmp.push([allAsia ? 'ASIEN-GULD' : 'EXPERIMENT', r.experiments.sumPct, `${r.experiments.closed} affärer, summa`]); }
   const by0 = 668, n = Math.max(1, cmp.length), bx0 = 715, bw = 845;
