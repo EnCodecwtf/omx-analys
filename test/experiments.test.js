@@ -90,3 +90,33 @@ test('Indexstudsen: köp efter två dagars fall över 200-dagars snittet, sälj 
   const s = indexBounceOutcome(e, down);
   assert.equal(s.why, 'stopp'); assert.equal(s.pct, -3.06);
 });
+
+test('Månadsskiftet, Storbolagsstudsen och Tisdagsvändningen', async () => {
+  const m = await import('../lib/signals2.js');
+  // 23 november 2026 är femte sista handelsdagen (Thanksgiving 26/11), säljdag 3 december.
+  assert.equal(m.nyseDaysLeftInMonth('2026-11-23'), 4);
+  assert.equal(m.nthNyseDayNextMonth('2026-11-23', 3), '2026-12-03');
+  const mk = (d, c, l = c * 0.995) => ({ t: Date.parse(d + 'T21:00:00Z') / 1000, o: c, h: c * 1.005, l, c });
+  const bars = [mk('2026-11-20', 6000), mk('2026-11-23', 6010)];
+  assert.equal(m.turnMonthSignal(bars, { date: '2026-11-23', nyMin: 15 * 60 }), null);
+  const e = m.turnMonthSignal(bars, { date: '2026-11-23', nyMin: 15 * 60 + 30 });
+  assert.equal(e.exp, 'turn-month'); assert.equal(e.exitDate, '2026-12-03');
+  assert.equal(m.turnMonthSignal(bars, { date: '2026-11-20', nyMin: 15 * 60 + 30 }), null);
+  const later = [...bars, mk('2026-11-24', 6050), mk('2026-12-03', 6100)];
+  const o = m.turnMonthOutcome(e, later);
+  assert.equal(o.state, 'stängd'); assert.equal(o.exitDate, '2026-12-03'); assert.ok(o.pct > 1.4);
+  const live = m.turnMonthOutcome(e, later, { today: '2026-12-03' });
+  assert.equal(live.state, 'öppen'); assert.equal(live.sellNow, true);
+  // Tisdagsvändningen: måndag ned mer än 1 %.
+  const t = m.tuesdaySignal([mk('2026-11-27', 6000), mk('2026-11-30', 5930)], { date: '2026-11-30', nyMin: 15 * 60 + 30 });
+  assert.equal(t.exp, 'tuesday'); assert.equal(t.exitDate, '2026-12-01');
+  assert.equal(m.tuesdaySignal([mk('2026-11-27', 6000), mk('2026-11-30', 5980)], { date: '2026-11-30', nyMin: 15 * 60 + 30 }), null);
+  // Storbolagsstudsen: stigande aktie som faller kraftigt tre dagar i rad.
+  const days = Array.from({ length: 260 }, (_, i) => new Date(Date.parse('2025-11-01T12:00:00Z') + i * 864e5).toISOString().slice(0, 10));
+  const sb = days.map((d, i) => mk(d, 100 + i * 0.3 + (i % 2 ? 0.4 : 0)));
+  const n = sb.length; for (const [k, c] of [[0, 170], [1, 166], [2, 161]]) sb.push(mk(new Date(Date.parse(days.at(-1) + 'T12:00:00Z') + (k + 1) * 864e5).toISOString().slice(0, 10), c));
+  const d = new Date(sb.at(-1).t * 1000).toISOString().slice(0, 10);
+  const b = m.bigBounceSignal(sb, { date: d, nyMin: 15 * 60 + 30, symbol: 'AAPL', name: 'Apple' });
+  assert.equal(b?.exp, 'big-bounce'); assert.equal(b.stop, Math.round(161 * 0.92 * 100) / 100);
+  assert.ok(n > 200);
+});

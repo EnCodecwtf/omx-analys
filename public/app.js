@@ -757,6 +757,9 @@ function tradeBar(e) {
 // Nästa steg i klartext.
 function nextStep(e) {
   const entry = e.entry ?? e.close, hit = e.hit || 0, act = e.kind === 'short' ? 'stäng' : 'sälj';
+  if (e.kind === 'exp' && e.exp === 'turn-month') return `Köpt ${esc(e.date)} på ${fmt(e.close)} (S&P 500-mini cirka ${e.lev || 2}x). Stopp <b>${fmt(e.stop)}</b>. Sälj <b>${esc(wd(e.exitDate))}</b> runt 21.40.`;
+  if (e.kind === 'exp' && e.exp === 'big-bounce') return `Köpt ${esc(e.date)} på ${fmt(e.close)}, cirka 10 % av kontot utan hävstång. Stopp <b>${fmt(e.stop)}</b> (8 %). Sälj vid studsen (ConnorsRSI över 70), senast efter 10 dagar. Säljnotis runt 21.40.`;
+  if (e.kind === 'exp' && e.exp === 'tuesday') return `Köpt ${esc(e.date)} på ${fmt(e.close)} (S&P 500-mini cirka ${e.lev || 2}x, halv insats). Sälj <b>${esc(wd(e.exitDate))}</b> runt 21.40. Inget stopp.`;
   if (e.kind === 'exp' && e.exp === 'index-bounce') return `Köpt ${esc(e.date)} på ${fmt(e.close)} (mini cirka ${e.lev || 2}x). Stopp <b>${fmt(e.stop)}</b> (3 % i index). Sälj när ${esc(e.name)} stänger över sitt 5-dagars snitt, senast efter 10 dagar. Säljnotis runt 21.40.`;
   if (e.kind === 'exp' && e.exp === 'fed-night') return `Köpt ${esc(e.date)} på ${fmt(e.close)} (Nasdaq-mini cirka ${e.lev || 3}x). Sälj <b>${esc(wd(e.exitDate))} 15.30</b> när USA öppnar, före Feds besked. Inget stopp. Halv insats.`;
   if (e.kind === 'exp') return `${e.side === 'lång' ? 'Köpt' : 'Blankad'} ${esc(e.date)} på ${fmt(e.close)}. Stopp ${fmt(e.stop)}${e.tp ? `, mål <b>${fmt(e.tp)}</b>` : ''}. ${e.exitAt ? `Stäng i dag kl <b>${esc(e.exitAt)}</b>.` : `Stäng senast <b>${esc(wd(e.exitDate))}</b>.`}${e.size < 1 ? ' Halv insats.' : ''} Resultatet visas i guldets/råvarans rörelse utan hävstång – med en mini på 2–3x blir det 2–3 gånger så mycket, åt båda hållen.`;
@@ -2178,7 +2181,8 @@ function reportCardCanvas(r) {
     x.strokeStyle = '#061006'; x.lineWidth = 3.2; x.beginPath();
     if (kind === 'vinst') { x.moveTo(px - 5, py); x.lineTo(px - 1, py + 4); x.lineTo(px + 6, py - 4); } else if (kind === 'förlust') { x.moveTo(px - 4.5, py - 4.5); x.lineTo(px + 4.5, py + 4.5); x.moveTo(px + 4.5, py - 4.5); x.lineTo(px - 4.5, py + 4.5); } else { x.moveTo(px - 5, py); x.lineTo(px + 5, py); }
     x.stroke(); };
-  const tag = t => t.type === 'Indexstudsen' ? 'STUDS' : t.type === 'Experiment' ? ({ 'asia-gold': 'ASIEN', 'fed-night': 'FED', 'nfp-gold': 'NFP' }[t.exp] || 'EXP') : ({ 'Panikvecka': 'PANIK', 'OMX': 'SWING', 'USA': 'USA', 'Krypto': 'KRYPTO', 'Blankning (AI)': 'AI' }[t.type] || '');
+  const tag = t => ({ 'Indexstudsen': 'STUDS', 'Månadsskiftet': 'MÅNAD', 'Storbolagsstudsen': 'STOR', 'Tisdagsvändningen': 'TISDAG', 'Panikvecka': 'PANIK', 'OMX': 'SWING', 'USA': 'USA', 'Krypto': 'KRYPTO', 'Blankning (AI)': 'AI' }[t.type])
+    || (t.type === 'Experiment' ? ({ 'asia-gold': 'ASIEN', 'fed-night': 'FED', 'nfp-gold': 'NFP' }[t.exp] || 'EXP') : '');
   list.forEach((t, i) => {
     const y = boxY + 22 + i * rowH + rowH / 2;
     icon(66, y - 6, t.result);
@@ -2229,7 +2233,7 @@ function reportCardCanvas(r) {
   if (r.monthly?.retPct != null) { const m = r.monthly, lx = v => `${sv(v)}x`, lev = m.lev ?? m.rules?.stockLev, cash = m.rules?.cashLev ?? 1.5;
     cmp.push(['MÅNADENS AKTIER', m.retPct, m.mode === 'kassa' ? `${lx(cash)} guld/olja` : m.mode === 'delvis' ? `${lx(lev)} aktie · ${lx(cash)} guld/olja` : `${lx(lev)} hävstång`, m.rawPct != null ? `utan hävstång ${pct(m.rawPct)}${m.backfilled ? ' · räknat i efterhand' : ''}` : null]); }
   if (r.panic?.closed) cmp.push(['PANIKVECKAN', r.panic.avgPct, 'snitt per affär']);
-  if (r.bounce?.closed) cmp.push(['INDEXSTUDSEN', r.bounce.sumPct, `${r.bounce.closed} affärer, summa`]);
+  for (const st of r.strategies || (r.bounce ? [{ name: 'Indexstudsen', ...r.bounce }] : [])) cmp.push([st.name.toUpperCase(), st.sumPct, `${st.closed} affärer, summa`]);
   if (r.experiments?.closed) { const ex = r.rows.filter(t => t.type === 'Experiment'), allAsia = ex.length && ex.every(t => t.exp === 'asia-gold');
     cmp.push([allAsia ? 'ASIEN-GULD' : 'EXPERIMENT', r.experiments.sumPct, `${r.experiments.closed} affärer, summa`]); }
   const by0 = 668, n = Math.max(1, cmp.length), bx0 = 715, bw = 845;
@@ -2237,8 +2241,9 @@ function reportCardCanvas(r) {
   x.fillStyle = 'rgba(0,0,0,0.6)'; rr(bx0, by0, bw, 150, 14); x.fill();
   x.font = font(800, 17); x.fillStyle = WH; x.fillText('VÅRA RESULTAT', bx0 + 25, by0 + 30);
   cmp.forEach(([name, v, sub, sub2], i) => { const tx = bx0 + 15 + i * ((bw - 30) / n) + ((bw - 30) / n) / 2; x.textAlign = 'center';
-    x.font = font(900, 36); x.fillStyle = v > 0 ? G : v < 0 ? R : WH; x.fillText(pct(v), tx, by0 + 84);
-    x.font = font(800, 14); x.fillStyle = WH; x.fillText(name, tx, by0 + 108); x.font = font(600, 12); x.fillStyle = GR; x.fillText(sub, tx, by0 + 126); if (sub2) x.fillText(sub2, tx, by0 + 141); x.textAlign = 'left'; });
+    const big = n <= 4 ? 36 : n <= 6 ? 27 : 21, small = n <= 4 ? 14 : n <= 6 ? 12 : 10;
+    x.font = font(900, big); x.fillStyle = v > 0 ? G : v < 0 ? R : WH; x.fillText(pct(v), tx, by0 + 84);
+    x.font = font(800, small); x.fillStyle = WH; x.fillText(name, tx, by0 + 108); x.font = font(600, n <= 4 ? 12 : 10); x.fillStyle = GR; x.fillText(sub, tx, by0 + 126); if (sub2) x.fillText(sub2, tx, by0 + 141); x.textAlign = 'left'; });
   if (r.benchmarks?.length) {
     x.font = font(700, 16); x.fillStyle = GR; x.textAlign = 'center';
     x.fillText(`MARKNADEN SOM JÄMFÖRELSE: ${r.benchmarks.map(b => `${b.name.toUpperCase()} ${pct(b.changePct)}`).join('  ·  ')}`, bx0 + bw / 2, by0 + 178);

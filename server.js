@@ -29,6 +29,7 @@ import { marketMoves, buildMorning } from './lib/morning.js';
 import { overnight } from './lib/overnight.js';
 import { runAiTrader, AI_START_CAPITAL } from './lib/aitrader.js';
 import { buildReport, frozenHash, reportVerdict } from './lib/report.js';
+import { TURN_MONTH, BIG_BOUNCE, TUESDAY, SIGNALS2, turnMonthSignal, bigBounceSignal, tuesdaySignal, turnMonthOutcome, bigBounceOutcome, tuesdayOutcome, bigList } from './lib/signals2.js';
 import { macroOutcomes, nextKpifDates, fedWatch, OUTCOME_ORDER } from './lib/macrodata.js';
 import { fundamentals, shortRegister, shortFor, newsFor, technical, scoreShort, shortOutcome, SHORT_SIZE } from './lib/shortlab.js';
 
@@ -1144,7 +1145,8 @@ async function goldHours() {
   goldHoursCache = { at: Date.now(), rows };
   return rows;
 }
-const expOutcomeFor = async e => e.exp === INDEX_BOUNCE.id ? indexBounceOutcome(e, await fetchBars(e.symbol, { range: '1y' }), { today: monthly.nyNow().date }) : e.exp === ASIA.id ? asiaOutcome(e, await goldHours()) : e.exp === FED_NIGHT.id ? fedNightOutcome(e, await fetchBars(e.symbol)) : expOutcome(e, await fetchBars(e.symbol));
+const OUT2 = { [TURN_MONTH.id]: turnMonthOutcome, [BIG_BOUNCE.id]: bigBounceOutcome, [TUESDAY.id]: tuesdayOutcome };
+const expOutcomeFor = async e => OUT2[e.exp] ? OUT2[e.exp](e, await fetchBars(e.symbol, { range: '2y' }), { today: monthly.nyNow().date }) : e.exp === INDEX_BOUNCE.id ? indexBounceOutcome(e, await fetchBars(e.symbol, { range: '1y' }), { today: monthly.nyNow().date }) : e.exp === ASIA.id ? asiaOutcome(e, await goldHours()) : e.exp === FED_NIGHT.id ? fedNightOutcome(e, await fetchBars(e.symbol)) : expOutcome(e, await fetchBars(e.symbol));
 async function experimentCheck() {
   const ny = monthly.nyNow(), added = [];
   for (const x of Object.values(EXPERIMENTS)) {
@@ -1171,6 +1173,22 @@ async function experimentCheck() {
         if (e) for (const r of await recordFree([e])) { await notifySignal(r); added.push(r); }
       } catch (err) { console.error('Indexstudsen:', m.symbol, err.message); }
     }
+  }
+  // Månadsskiftet, Storbolagsstudsen och Tisdagsvändningen: samma fönster som Indexstudsen.
+  if (monthly.isNyseDay(ny.date) && ny.min >= TURN_MONTH.from && ny.min <= TURN_MONTH.to) {
+    const one = async (name, fn) => { try { const e = await fn(); if (e) for (const r of await recordFree([e])) { await notifySignal(r); added.push(r); } } catch (err) { console.error(name + ':', err.message); } };
+    await one('Månadsskiftet', async () => turnMonthSignal(await fetchBars(TURN_MONTH.symbol, { range: '1mo' }), { date: ny.date, nyMin: ny.min }));
+    await one('Tisdagsvändningen', async () => tuesdaySignal(await fetchBars(TUESDAY.symbol, { range: '1mo' }), { date: ny.date, nyMin: ny.min }));
+    // Storbolagsstudsen: högst 4 öppna åt gången.
+    try {
+      const log = await withOutcomes();
+      let open = log.filter(x => x.kind === 'exp' && x.exp === BIG_BOUNCE.id && (x.state === 'öppen' || x.state === 'väntar på data')).length;
+      const names = new Map(usStocks.map(s => [s.symbol, s.name]));
+      for (const sym of bigList(ny.date)) {
+        if (open >= BIG_BOUNCE.maxOpen) break;
+        await one('Storbolagsstudsen ' + sym, async () => { const e = bigBounceSignal(await fetchBars(sym, { range: '2y' }), { date: ny.date, nyMin: ny.min, symbol: sym, name: names.get(sym) || sym }); if (e) open++; return e; });
+      }
+    } catch (err) { console.error('Storbolagsstudsen:', err.message); }
   }
   // Asien-guld: varje handelsdag kl 02.05–04.00 i New York (08.05–10.00 svensk tid).
   // Pausas om de senaste 40 affärerna sammantaget gått minus (regeln förlorade 2015–2023).
@@ -1210,7 +1228,7 @@ async function liveCheck({ force = false } = {}) {
         const ny = monthly.nyNow();
         // Asien-guld: påminnelse att stänga från 15.35 i New York (21.35 svensk tid), före 22.00.
         // Fed-natten: sälj när USA öppnar beslutsdagen (09.25 i New York, 15.25 svensk tid).
-        const exitNow = e.exp === INDEX_BOUNCE.id ? !!o.sellNow && ny.min >= INDEX_BOUNCE.from && ny.min <= INDEX_BOUNCE.to + 15 : e.exp === ASIA.id ? ny.date === e.exitDate && ny.min >= ASIA.exit - 10 : e.exp === FED_NIGHT.id ? ny.date === e.exitDate && ny.min >= FED_NIGHT.exitMin - 5 : ny.date >= e.exitDate;
+        const exitNow = e.exp === INDEX_BOUNCE.id || SIGNALS2.includes(e.exp) ? !!o.sellNow && ny.min >= INDEX_BOUNCE.from && ny.min <= INDEX_BOUNCE.to + 15 : e.exp === ASIA.id ? ny.date === e.exitDate && ny.min >= ASIA.exit - 10 : e.exp === FED_NIGHT.id ? ny.date === e.exitDate && ny.min >= FED_NIGHT.exitMin - 5 : ny.date >= e.exitDate;
         const sameDay = (e.exp === ASIA.id || e.exp === FED_NIGHT.id) && o.why === 'säljdag' && ny.date === e.exitDate;
         const kinds = o.state === 'stängd' && o.why !== 'säljdag' ? [o.why === 'mål' ? 'tp' : 'stop'] : (o.state === 'öppen' || sameDay) && exitNow ? ['exit'] : [];
         if (o.state === 'stängd' && o.exitDate < new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10)) { await signalLog.markAlerts(id, kinds); continue; }
