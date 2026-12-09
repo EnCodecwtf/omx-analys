@@ -702,3 +702,7 @@ ul.ai-log p { margin: 2px 0 0; color: var(--text-2); }
 .rp-card { margin: 10px 0 16px; }
 .rp-card img { width: 100%; height: auto; border-radius: 12px; display: block; margin-bottom: 8px; box-shadow: 0 4px 18px rgba(0,0,0,.4); }
 .rp-card .btn { width: 100%; }
+
+/* AI-traderns innehav */
+.hold-table .hold-part td { padding-top: 12px; border-bottom: 1px solid var(--line, rgba(255,255,255,.12)); }
+.hold-table td .tag { font-size: 11px; }

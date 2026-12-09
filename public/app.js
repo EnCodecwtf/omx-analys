@@ -653,6 +653,7 @@ function renderNormal() {
 let aiData = null;
 async function loadAi() {
   try { aiData = await (await fetch('/api/ai-trader')).json(); } catch { $('#ai').innerHTML = '<div class="loading">Kunde inte hämta AI-tradern.</div>'; return; }
+  if (!logData) { try { logData = await (await fetch('/api/log')).json(); } catch { /* listan visas utan jämförelsen */ } }
   if (view === 'ai') renderAi();
 }
 const AI_ICON = { köper: '🟢', tp1: '🎯', tp2: '🎯', tp3: '🏁', stopp: '🛑', säljer: '💰', minskar: '✂️', 'flyttar stopp': '🔒', håller: '⏳', avstår: '⏸' };
@@ -678,6 +679,38 @@ function aiAllocBox(al, total) {
       <p class="small muted" style="margin-top:6px">Vald efter test 2016–2026 av alla modeller: historiskt cirka 37 % per år med största nedgång −19 % (månadsdata, i kronor), med försiktigare antaganden om framtiden cirka 15 % per år. Delarna rör sig nästan oberoende av varandra, så de sällan faller samtidigt.</p>
     </div>
     ${al.log.length ? `<ul class="ai-log">${al.log.slice(0, 4).map(l => `<li><span class="ai-ico">⚖️</span><div><div class="ai-when">${esc(l.date)} · ${esc(l.action)}</div><p>${esc(l.text)}</p></div></li>`).join('')}</ul>` : ''}`;
+}
+// Innehav: exakt vad kontot äger just nu, del för del, och signaler som AI:n sålt på eget beslut.
+function aiHoldings(a, log) {
+  const pc = v => v == null ? '' : `${v > 0 ? '+' : ''}${String(Math.round(v * 10) / 10).replace('.', ',')} %`;
+  const cls = v => v > 0 ? 'pos' : v < 0 ? 'neg' : '';
+  const rows = [];
+  const part = (title, value) => rows.push(`<tr class="hold-part"><td colspan="3"><b>${esc(title)}</b></td><td class="r num"><b>${kr(value)}</b></td></tr>`);
+  const line = (name, detail, money, value, pct) => rows.push(`<tr><td>${name}<div class="small muted">${detail}</div></td><td class="r num small muted">${money == null ? '' : kr(money)}</td><td class="r num ${cls(pct)}">${pc(pct)}</td><td class="r num">${kr(value)}</td></tr>`);
+  const al = a.allocation, partVal = k => al?.parts.find(p => p.key === k)?.value;
+  // Månadens aktier.
+  if (a.monthly) {
+    part('Månadens aktier', partVal('monthly') ?? a.monthly.value);
+    for (const p of a.monthly.positions.filter(p => !p.sold)) line(`<b>${esc(p.name)}</b> <span class="tag">${p.side === 'short' ? 'kort' : 'lång'}</span>`, `<a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.paper)}</a> · ${String(p.lev).replace('.', ',')}x hävstång`, p.money, p.value, p.pct);
+    if (a.monthly.cash >= 1) line('<b>Kontanter</b>', 'väntar på nästa byte', null, a.monthly.cash, null);
+  }
+  // OMX- och USA-signaler.
+  part('Signaler (OMX, USA, panikvecka)', partVal('omx') ?? a.equity);
+  for (const p of a.open) line(`<b>${esc(p.name)}</b> <span class="tag">${esc(p.panic ? 'panikvecka' : p.market || 'signal')}</span>`,
+    `${p.product ? `<a href="${esc(p.product.url)}" target="_blank" rel="noopener">${esc(p.product.name)}</a> · ${String(p.product.leverage).replace('.', ',')}x` : p.panic ? 'aktien direkt, utan hävstång' : 'simulerad mini 5x'} · köpt ${esc(p.opened)} · ${Math.round(p.left * 100)} % kvar`, p.amount, p.value, p.pnlPct);
+  line('<b>Kontanter</b>', a.open.length ? 'resten av delen' : 'inga affärer igång, väntar på nästa signal', null, a.cash, null);
+  // Guld och bitcoin-cykeln.
+  for (const sl of al?.sleeves || []) {
+    part(sl.title, partVal(sl.key) ?? sl.value);
+    line(`<b>${esc(sl.asset)}</b>`, sl.symbol ? `utan hävstång · sedan ${esc(sl.since)}` : `${sl.key === 'btc' ? `köpfönstret för bitcoin öppnar ${esc(al.btcWindow?.until || '')}` : 'kontanter'} · sedan ${esc(sl.since)}`, sl.money, sl.value, sl.symbol ? sl.pct : null);
+  }
+  rows.push(`<tr class="pf-sum"><td colspan="3"><b>Hela kontot</b></td><td class="r num"><b>${kr(a.equity)}</b></td></tr>`);
+  // Signaler som fortfarande är öppna i signalloggen men som AI:n redan sålt.
+  const openSig = (log?.entries || []).filter(e => isLive(e) && !e.kind);
+  const soldEarly = openSig.map(e => ({ e, c: a.closed.find(c => c.symbol === e.symbol && c.opened >= e.date) })).filter(x => x.c && !a.open.some(p => p.symbol === x.e.symbol));
+  return `<h2 class="v-title">Innehav just nu</h2>
+    <div class="trade-card"><table class="pf-table hold-table"><tr><th>Tillgång</th><th class="r">Insatt</th><th class="r">Utveckling</th><th class="r">Värde</th></tr>${rows.join('')}</table>
+    ${soldEarly.length ? `<div class="tc-next"><b>Sålt av AI-tradern, fortfarande öppet i signalloggen:</b> ${soldEarly.map(({ e, c }) => `${esc(c.name)} såldes ${esc(c.closedOn)} (${pc(c.pnlPct)}) på eget beslut, signalen är öppen${e.hit ? ` med TP${e.hit} ✓` : ''}`).join('; ')}. AI-tradern får sälja tidigare än signalen, se Beslut nedan.</div>` : ''}</div>`;
 }
 // AI-traderns del i Månadens aktier.
 function aiMonthlyBox(m, share = 10) {
@@ -718,6 +751,7 @@ function renderAi() {
       </div>
       ${aiCurve(a.curve)}
     </div>
+    ${aiHoldings(a, logData)}
     ${a.allocation ? aiAllocBox(a.allocation, a.equity) : ''}
     <h2 class="v-title">Öppna affärer <span class="muted">(${a.open.length})</span></h2>
     ${a.open.length ? a.open.map(pos).join('') : '<div class="empty small">Inga affärer igång. AI-tradern väntar på nästa signal.</div>'}
