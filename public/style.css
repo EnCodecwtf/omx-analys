@@ -706,3 +706,12 @@ ul.ai-log p { margin: 2px 0 0; color: var(--text-2); }
 /* AI-traderns innehav */
 .hold-table .hold-part td { padding-top: 12px; border-bottom: 1px solid var(--line, rgba(255,255,255,.12)); }
 .hold-table td .tag { font-size: 11px; }
+.hold-card { padding-top: 4px; }
+.hold-row { padding: 10px 0; border-bottom: 1px solid var(--line, rgba(255,255,255,.1)); }
+.hold-row:last-child { border-bottom: 0; }
+.hold-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.hold-bar { height: 6px; border-radius: 3px; background: rgba(255,255,255,.08); margin: 6px 0; overflow: hidden; }
+.hold-bar span { display: block; height: 100%; background: #22c55e; border-radius: 3px; }
+.hold-where { margin: 0; padding-left: 16px; font-size: 13px; color: var(--muted, #9aa4ad); }
+.hold-where li { margin: 2px 0; }
+.hold-bar.cash span { background: #64748b; }

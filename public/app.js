@@ -680,37 +680,40 @@ function aiAllocBox(al, total) {
     </div>
     ${al.log.length ? `<ul class="ai-log">${al.log.slice(0, 4).map(l => `<li><span class="ai-ico">⚖️</span><div><div class="ai-when">${esc(l.date)} · ${esc(l.action)}</div><p>${esc(l.text)}</p></div></li>`).join('')}</ul>` : ''}`;
 }
-// Innehav: exakt vad kontot äger just nu, del för del, och signaler som AI:n sålt på eget beslut.
+// Innehav: vad kontot äger just nu, en rad per tillgång (guld från flera delar räknas ihop),
+// med andel av kontot och var pengarna ligger. Under: signaler som AI:n sålt på eget beslut.
 function aiHoldings(a, log) {
   const pc = v => v == null ? '' : `${v > 0 ? '+' : ''}${String(Math.round(v * 10) / 10).replace('.', ',')} %`;
   const cls = v => v > 0 ? 'pos' : v < 0 ? 'neg' : '';
-  const rows = [];
-  const part = (title, value) => rows.push(`<tr class="hold-part"><td colspan="3"><b>${esc(title)}</b></td><td class="r num"><b>${kr(value)}</b></td></tr>`);
-  const line = (name, detail, money, value, pct) => rows.push(`<tr><td>${name}<div class="small muted">${detail}</div></td><td class="r num small muted">${money == null ? '' : kr(money)}</td><td class="r num ${cls(pct)}">${pc(pct)}</td><td class="r num">${kr(value)}</td></tr>`);
-  const al = a.allocation, partVal = k => al?.parts.find(p => p.key === k)?.value;
-  // Månadens aktier.
+  const assets = new Map(), add = (key, name, value, where) => { const x = assets.get(key) || { name, value: 0, where: [] }; x.value += value; x.where.push(where); assets.set(key, x); };
+  const al = a.allocation;
   if (a.monthly) {
-    part('Månadens aktier', partVal('monthly') ?? a.monthly.value);
-    for (const p of a.monthly.positions.filter(p => !p.sold)) line(`<b>${esc(p.name)}</b> <span class="tag">${p.side === 'short' ? 'kort' : 'lång'}</span>`, `<a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.paper)}</a> · ${String(p.lev).replace('.', ',')}x hävstång`, p.money, p.value, p.pct);
-    if (a.monthly.cash >= 1) line('<b>Kontanter</b>', 'väntar på nästa byte', null, a.monthly.cash, null);
+    for (const p of a.monthly.positions.filter(p => !p.sold))
+      add(p.symbol + p.side, `${p.name}${p.side === 'short' ? ' (blankad)' : ''}`, p.value, `Månadens aktier: <a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.paper)}</a>, ${String(p.lev).replace('.', ',')}x hävstång. ${kr(p.money)} blev ${kr(p.value)} <span class="${cls(p.pct)}">(${pc(p.pct)})</span>`);
+    if (a.monthly.cash >= 1) add('cash', 'Kontanter', a.monthly.cash, `Månadens aktier: ${kr(a.monthly.cash)} väntar på nästa byte`);
   }
-  // OMX- och USA-signaler.
-  part('Signaler (OMX, USA, panikvecka)', partVal('omx') ?? a.equity);
-  for (const p of a.open) line(`<b>${esc(p.name)}</b> <span class="tag">${esc(p.panic ? 'panikvecka' : p.market || 'signal')}</span>`,
-    `${p.product ? `<a href="${esc(p.product.url)}" target="_blank" rel="noopener">${esc(p.product.name)}</a> · ${String(p.product.leverage).replace('.', ',')}x` : p.panic ? 'aktien direkt, utan hävstång' : 'simulerad mini 5x'} · köpt ${esc(p.opened)} · ${Math.round(p.left * 100)} % kvar`, p.amount, p.value, p.pnlPct);
-  line('<b>Kontanter</b>', a.open.length ? 'resten av delen' : 'inga affärer igång, väntar på nästa signal', null, a.cash, null);
-  // Guld och bitcoin-cykeln.
+  for (const p of a.open)
+    add(p.symbol, p.name, p.value, `${p.panic ? 'Panikveckan: aktien direkt' : `Signal: ${p.product ? `<a href="${esc(p.product.url)}" target="_blank" rel="noopener">${esc(p.product.name)}</a>, ${String(p.product.leverage).replace('.', ',')}x` : 'simulerad mini 5x'}`}, köpt ${esc(p.opened)}, ${Math.round(p.left * 100)} % kvar. ${kr(p.amount)} blev ${kr(p.value)} <span class="${cls(p.pnlPct)}">(${pc(p.pnlPct)})</span>`);
+  if (a.cash >= 1) add('cash', 'Kontanter', a.cash, `Signaldelen: ${kr(a.cash)} väntar på nästa köpsignal`);
   for (const sl of al?.sleeves || []) {
-    part(sl.title, partVal(sl.key) ?? sl.value);
-    line(`<b>${esc(sl.asset)}</b>`, sl.symbol ? `utan hävstång · sedan ${esc(sl.since)}` : `${sl.key === 'btc' ? `köpfönstret för bitcoin öppnar ${esc(al.btcWindow?.until || '')}` : 'kontanter'} · sedan ${esc(sl.since)}`, sl.money, sl.value, sl.symbol ? sl.pct : null);
+    if (sl.symbol) add(sl.symbol + 'long', sl.asset, sl.value, `${esc(sl.title)}-delen: utan hävstång sedan ${esc(sl.since)}. ${kr(sl.money)} blev ${kr(sl.value)} <span class="${cls(sl.pct)}">(${pc(sl.pct)})</span>`);
+    else add('cash', 'Kontanter', sl.value, `${esc(sl.title)}: ${kr(sl.value)} väntar${sl.key === 'btc' && al.btcWindow?.until ? ` på köpfönstret för bitcoin ${esc(al.btcWindow.until)}` : ''}`);
   }
-  rows.push(`<tr class="pf-sum"><td colspan="3"><b>Hela kontot</b></td><td class="r num"><b>${kr(a.equity)}</b></td></tr>`);
-  // Signaler som fortfarande är öppna i signalloggen men som AI:n redan sålt.
+  const total = a.equity, list = [...assets.values()].sort((x, y) => (x.name === 'Kontanter') - (y.name === 'Kontanter') || y.value - x.value);
+  const rows = list.map(x => { const share = x.value / total * 100;
+    return `<div class="hold-row"><div class="hold-top"><b>${esc(x.name)}</b><span class="num"><b>${kr(x.value)}</b> <span class="muted small">${Math.round(share)} %</span></span></div>
+      <div class="hold-bar${x.name === 'Kontanter' ? ' cash' : ''}"><span style="width:${Math.min(100, share).toFixed(1)}%"></span></div>
+      <ul class="hold-where">${x.where.map(w => `<li>${w}</li>`).join('')}</ul></div>`; }).join('');
+  // Signaler som fortfarande är öppna i signalloggen men som AI:n redan sålt: försäljningen steg för steg ur beslutsloggen.
   const openSig = (log?.entries || []).filter(e => isLive(e) && !e.kind);
   const soldEarly = openSig.map(e => ({ e, c: a.closed.find(c => c.symbol === e.symbol && c.opened >= e.date) })).filter(x => x.c && !a.open.some(p => p.symbol === x.e.symbol));
-  return `<h2 class="v-title">Innehav just nu</h2>
-    <div class="trade-card"><table class="pf-table hold-table"><tr><th>Tillgång</th><th class="r">Insatt</th><th class="r">Utveckling</th><th class="r">Värde</th></tr>${rows.join('')}</table>
-    ${soldEarly.length ? `<div class="tc-next"><b>Sålt av AI-tradern, fortfarande öppet i signalloggen:</b> ${soldEarly.map(({ e, c }) => `${esc(c.name)} såldes ${esc(c.closedOn)} (${pc(c.pnlPct)}) på eget beslut, signalen är öppen${e.hit ? ` med TP${e.hit} ✓` : ''}`).join('; ')}. AI-tradern får sälja tidigare än signalen, se Beslut nedan.</div>` : ''}</div>`;
+  const steps = c => a.log.filter(l => l.name === c.name && l.date >= c.opened && l.date <= c.closedOn && ['köper', 'tp1', 'tp2', 'tp3', 'säljer', 'stopp', 'minskar'].includes(l.action)).reverse()
+    .map(l => `<li><b>${esc(l.date.slice(8))}/${+l.date.slice(5, 7)}</b> ${esc({ köper: 'Köpte', tp1: 'TP1: sålde 1/3', tp2: 'TP2: sålde 1/3', tp3: 'TP3: sålde resten', säljer: 'Sålde resten (eget beslut)', stopp: 'Resten stoppades ut', minskar: 'Minskade' }[l.action])}${(l.text.match(/vid ([\d ,.]+)/) || [])[1] ? ` vid ${esc(l.text.match(/vid ([\d ,.]+)/)[1].trim().replace(/\.$/, ''))}` : ''}</li>`).join('');
+  return `<h2 class="v-title">Kontot äger just nu <span class="muted">(${kr(total)})</span></h2>
+    <div class="trade-card hold-card">${rows}</div>
+    ${soldEarly.length ? `<h2 class="v-title">Sålt på eget beslut <span class="muted">(signalen är fortfarande öppen)</span></h2>
+      <div class="trade-card hold-card">${soldEarly.map(({ e, c }) => `<div class="hold-row"><div class="hold-top"><b>${esc(c.name)}</b><span class="num ${cls(c.pnl)}"><b>${c.pnl > 0 ? '+' : ''}${Math.round(c.pnl)} kr</b> <span class="small">${pc(c.pnlPct)}</span></span></div>
+        <ul class="hold-where">${steps(c)}<li class="muted">Signalen i loggen är fortfarande öppen${e.hit ? ` och har nått TP${e.hit}` : ''}.</li></ul></div>`).join('')}</div>` : ''}`;
 }
 // AI-traderns del i Månadens aktier.
 function aiMonthlyBox(m, share = 10) {
