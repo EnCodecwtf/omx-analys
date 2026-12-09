@@ -27,7 +27,7 @@ import { panicPicks, panicOutcome, addTradingDays, isStockholmDay } from './lib/
 import { coachTrade, coachTp, reachedDate } from './lib/coach.js';
 import { marketMoves, buildMorning } from './lib/morning.js';
 import { overnight } from './lib/overnight.js';
-import { runAiTrader, AI_START_CAPITAL } from './lib/aitrader.js';
+import { runAiTrader, AI_START_CAPITAL, AI_NEW } from './lib/aitrader.js';
 import { buildReport, frozenHash, reportVerdict } from './lib/report.js';
 import { TURN_MONTH, BIG_BOUNCE, TUESDAY, SIGNALS2, turnMonthSignal, bigBounceSignal, tuesdaySignal, turnMonthOutcome, bigBounceOutcome, tuesdayOutcome, bigList } from './lib/signals2.js';
 import { macroOutcomes, nextKpifDates, fedWatch, OUTCOME_ORDER } from './lib/macrodata.js';
@@ -968,7 +968,9 @@ async function sleeveValue(x, d = null) {
 // AI-tradern: fiktivt konto som tar alla OMX- och USA-signaler i loggen.
 async function aiTrader() {
   return cached('aitrader', async () => {
-    const list = await signalLog.entries();
+    const raw = await signalLog.entries();
+    // De nya signalerna (Indexstudsen m.fl.) tas med sitt utfall, så att AI:n kan köpa och sälja dem.
+    const list = await Promise.all(raw.map(async e => e.kind === 'exp' && AI_NEW[e.exp] ? { ...e, outcome: await expOutcomeFor(e).catch(() => ({ state: 'okänd' })) } : e));
     const picks = await ensureAiPicks(list);
     const bars = new Map(), reports = new Map();
     for (const e of list) if ((!e.kind || e.kind === 'panic') && !bars.has(e.symbol)) {
@@ -987,7 +989,9 @@ async function aiTrader() {
       alloc = { transfers: [{ ...first, why: 'Månadens aktier (10 % av kontot)' }], sleeves: {}, log: [] };
     }
     const run = () => runAiTrader(list, s => bars.get(s), s => reports.get(s) || [], {
-      productFor: e => picks[signalLog.idOf(e)] || null, macroFor: d => macroAt(d).score, vixFor: d => vixAt.get(d) ?? 20, transfers: alloc.transfers });
+      productFor: e => picks[signalLog.idOf(e)] || null, macroFor: d => macroAt(d).score, vixFor: d => vixAt.get(d) ?? 20, transfers: alloc.transfers,
+      // Fördelningen är ett mål: signaldelen får låna upp till hälften av bitcoin-delen när den ligger i kontanter.
+      borrowFor: d => { const b = alloc.sleeves?.btc; return alloc.started && d >= alloc.started && b && !b.symbol && d >= b.date ? b.money * 0.5 : 0; } });
     let a = run();
     const fmt = v => `${Math.round(v).toLocaleString('sv-SE')} kr`;
     const engineAt = d => { let v = a.start; for (const c of a.curve) { if (c.date <= d) v = c.equity; else break; } return v; };
@@ -1038,7 +1042,8 @@ async function aiTrader() {
       const x = alloc.sleeves[k];
       if (!x) continue;
       const value = await sleeveValue(x);
-      sl.push({ key: k, title, asset: x.symbol === 'BTC-USD' ? 'Bitcoin' : x.symbol ? 'Guld' : 'Kontanter', symbol: x.symbol, since: x.date, money: Math.round(x.money), value: Math.round(value), pct: Math.round((value / x.money - 1) * 1000) / 10 });
+      sl.push({ key: k, title, asset: x.symbol === 'BTC-USD' ? 'Bitcoin' : x.symbol ? 'Guld' : 'Kontanter', symbol: x.symbol, since: x.date, money: Math.round(x.money), value: Math.round(value), pct: Math.round((value / x.money - 1) * 1000) / 10,
+        lent: k === 'btc' ? Math.round(a.loan || 0) : 0 });
     }
     const engine = { equity: a.equity, cash: a.cash, pending: a.pendingMoves };
     const others = (m?.value || 0) + sl.reduce((t, x) => t + x.value, 0);

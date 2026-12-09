@@ -656,7 +656,7 @@ async function loadAi() {
   if (!logData) { try { logData = await (await fetch('/api/log')).json(); } catch { /* listan visas utan jämförelsen */ } }
   if (view === 'ai') renderAi();
 }
-const AI_ICON = { köper: '🟢', tp1: '🎯', tp2: '🎯', tp3: '🏁', stopp: '🛑', säljer: '💰', minskar: '✂️', 'flyttar stopp': '🔒', håller: '⏳', avstår: '⏸' };
+const AI_ICON = { lånar: '🔁', 'betalar tillbaka': '↩️', köper: '🟢', tp1: '🎯', tp2: '🎯', tp3: '🏁', stopp: '🛑', säljer: '💰', minskar: '✂️', 'flyttar stopp': '🔒', håller: '⏳', avstår: '⏸' };
 function aiCurve(c) {
   if (!c?.length) return '';
   const W = 600, H = 120, P = 6, lo = Math.min(...c.map(x => x.equity)), hi = Math.max(...c.map(x => x.equity)), span = hi - lo || 1;
@@ -693,11 +693,13 @@ function aiHoldings(a, log) {
     if (a.monthly.cash >= 1) add('cash', 'Kontanter', a.monthly.cash, `Månadens aktier: ${kr(a.monthly.cash)} väntar på nästa byte`);
   }
   for (const p of a.open)
-    add(p.symbol, p.name, p.value, `${p.panic ? 'Panikveckan: aktien direkt' : `Signal: ${p.product ? `<a href="${esc(p.product.url)}" target="_blank" rel="noopener">${esc(p.product.name)}</a>, ${String(p.product.leverage).replace('.', ',')}x` : 'simulerad mini 5x'}`}, köpt ${esc(p.opened)}, ${Math.round(p.left * 100)} % kvar. ${kr(p.amount)} blev ${kr(p.value)} <span class="${cls(p.pnlPct)}">(${pc(p.pnlPct)})</span>`);
+    add(p.symbol, p.name, p.value, `${p.news ? `${esc(p.market)}: ${p.lev > 1 ? `mini cirka ${p.lev}x` : 'aktien direkt'}` : p.panic ? 'Panikveckan: aktien direkt' : `Signal: ${p.product ? `<a href="${esc(p.product.url)}" target="_blank" rel="noopener">${esc(p.product.name)}</a>, ${String(p.product.leverage).replace('.', ',')}x` : 'simulerad mini 5x'}`}, köpt ${esc(p.opened)}, ${Math.round(p.left * 100)} % kvar. ${kr(p.amount)} blev ${kr(p.value)} <span class="${cls(p.pnlPct)}">(${pc(p.pnlPct)})</span>`);
   if (a.cash >= 1) add('cash', 'Kontanter', a.cash, `Signaldelen: ${kr(a.cash)} väntar på nästa köpsignal`);
   for (const sl of al?.sleeves || []) {
     if (sl.symbol) add(sl.symbol + 'long', sl.asset, sl.value, `${esc(sl.title)}-delen: utan hävstång sedan ${esc(sl.since)}. ${kr(sl.money)} blev ${kr(sl.value)} <span class="${cls(sl.pct)}">(${pc(sl.pct)})</span>`);
-    else add('cash', 'Kontanter', sl.value, `${esc(sl.title)}: ${kr(sl.value)} väntar${sl.key === 'btc' && al.btcWindow?.until ? ` på köpfönstret för bitcoin ${esc(al.btcWindow.until)}` : ''}`);
+    else {
+      add('cash', 'Kontanter', sl.value - (sl.lent || 0), `${esc(sl.title)}: ${kr(sl.value - (sl.lent || 0))} väntar${sl.key === 'btc' && al.btcWindow?.until ? ` på köpfönstret för bitcoin ${esc(al.btcWindow.until)}` : ''}${sl.lent >= 1 ? ` (${kr(sl.lent)} är utlånat till signaldelen och finns i affärerna ovan)` : ''}`);
+    }
   }
   const total = a.equity, list = [...assets.values()].sort((x, y) => (x.name === 'Kontanter') - (y.name === 'Kontanter') || y.value - x.value);
   const rows = list.map(x => { const share = x.value / total * 100;
@@ -737,7 +739,11 @@ function renderAi() {
   const pnl = a.equity - a.start, cls = pnl > 0 ? 'pos' : pnl < 0 ? 'neg' : '';
   const sign = v => `${v > 0 ? '+' : ''}${Math.round(v).toLocaleString('sv-SE')} kr`;
   const pct = v => `${v > 0 ? '+' : ''}${String(v).replace('.', ',')} %`;
-  const pos = p => `<div class="trade-card" data-symbol="${esc(p.symbol)}">
+  const pos = p => p.news ? `<div class="trade-card" data-symbol="${esc(p.symbol)}">
+      <div class="tc-head"><div><b>${esc(p.name)}</b> <span class="tag">${esc(p.market)}</span></div><div class="tc-res ${p.pnl > 0 ? 'pos' : p.pnl < 0 ? 'neg' : ''}">${sign(p.pnl)}</div></div>
+      <div class="muted small">${p.lev > 1 ? `Mini cirka ${p.lev}x` : 'Aktien direkt, utan hävstång'} · köpt ${esc(p.opened)} för ${kr(p.amount)} · värde nu ${kr(p.value)} · ${pct(p.pnlPct)}${p.stop ? ` · stopp ${fmt(p.stop)}` : ''}${p.loan >= 1 ? ` · ${kr(p.loan)} lånat från bitcoin-delen` : ''}</div>
+      <div class="tc-next">Säljs enligt signalens regel; du får en säljnotis runt 21.40.</div>
+    </div>` : `<div class="trade-card" data-symbol="${esc(p.symbol)}">
       <div class="tc-head"><div><b>${esc(p.name)}</b> <span class="tag">${esc(p.market)}</span></div><div class="tc-res ${p.pnl > 0 ? 'pos' : p.pnl < 0 ? 'neg' : ''}">${sign(p.pnl)}</div></div>
       ${p.panic ? '<div class="muted small">Aktien direkt, utan hävstång</div>' : p.product ? `<div class="ai-product"><a href="${esc(p.product.url)}" target="_blank" rel="noopener">${esc(p.product.name)}</a> <span class="muted small">${p.product.type === 'mini' ? 'minifuture' : 'bull-certifikat'} · ${String(p.product.leverage).replace('.', ',')}x${p.product.knockout ? ` · knock-out ${fmt(p.product.knockout)}` : ''}${p.product.late ? ' · valt i efterhand' : ''}</span></div>` : '<div class="muted small">Simulerad minifuture 5x (inget papper hittades)</div>'}
       <div class="muted small">Köpt ${esc(p.opened)} för ${kr(p.amount)} · ${Math.round(p.left * 100)} % kvar · värde nu ${kr(p.value)} · ${pct(p.pnlPct)}</div>
